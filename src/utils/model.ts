@@ -1,4 +1,4 @@
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { ProtocolErrorCode, ProtocolError } from "@modelcontextprotocol/server";
 import { CONFIG } from "../config/index.js";
 
 export type ReplicateModelId =
@@ -46,8 +46,8 @@ function formatAllowed(modelIds: readonly string[]) {
 export function resolveImageModelId(requested?: string): ReplicateModelId {
   const modelId = (requested ?? CONFIG.imageModelId) as ReplicateModelId;
   if (!IMAGE_MODEL_SET.has(modelId)) {
-    throw new McpError(
-      ErrorCode.InvalidParams,
+    throw new ProtocolError(
+      ProtocolErrorCode.InvalidParams,
       `model_id "${modelId}" is not allowed for image generation. Allowed: ${formatAllowed(
         IMAGE_GENERATION_MODEL_IDS
       )}.`
@@ -59,8 +59,8 @@ export function resolveImageModelId(requested?: string): ReplicateModelId {
 export function resolveSvgModelId(requested?: string): ReplicateModelId {
   const modelId = (requested ?? CONFIG.svgModelId) as ReplicateModelId;
   if (!SVG_MODEL_SET.has(modelId)) {
-    throw new McpError(
-      ErrorCode.InvalidParams,
+    throw new ProtocolError(
+      ProtocolErrorCode.InvalidParams,
       `model_id "${modelId}" is not allowed for SVG generation. Allowed: ${formatAllowed(
         SVG_GENERATION_MODEL_IDS
       )}.`
@@ -73,8 +73,8 @@ export function assertAllowedModelId(
   modelId: string
 ): asserts modelId is ReplicateModelId {
   if (!ALL_ALLOWED_MODEL_IDS.has(modelId)) {
-    throw new McpError(
-      ErrorCode.InvalidParams,
+    throw new ProtocolError(
+      ProtocolErrorCode.InvalidParams,
       `model_id "${modelId}" is not in the allowlist. Allowed: ${formatAllowed(
         [
           ...IMAGE_GENERATION_MODEL_IDS,

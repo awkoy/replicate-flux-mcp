@@ -9,6 +9,7 @@
     "build": "tsc && shx chmod +x build/*.js",
     "prepare": "npm run build",
     "watch": "tsc --watch",
+    "test": "node scripts/smoke.mjs",
     "inspector": "npx @modelcontextprotocol/inspector build/index.js -e REPLICATE_API_TOKEN=YOUR_REPLICATE_API_TOKEN"
   },
   "homepage": "https://github.com/awkoy/replicate-flux-mcp",
@@ -33,7 +34,7 @@
     "build"
   ],
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "replicate": "^1.4.0",
     "zod": "^4.6.7"
   },
@@ -43,7 +44,7 @@
     "typescript": "^7.0.2"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "repository": {
     "type": "git",

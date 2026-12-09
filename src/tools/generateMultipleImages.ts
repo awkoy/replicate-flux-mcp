@@ -1,23 +1,18 @@
 import { MultiImageGenerationParams } from "../types/index.js";
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
-import {
-  CallToolResult,
-  ServerNotification,
-  ServerRequest,
-} from "@modelcontextprotocol/sdk/types.js";
-import { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
+import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server";
 import { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
 
 export const registerGenerateMultipleImagesTool = async (
   input: MultiImageGenerationParams,
-  extra: RequestHandlerExtra<ServerRequest, ServerNotification>
+  ctx: ServerContext
 ): Promise<CallToolResult> => {
   const { prompts, model_id, support_image_mcp_response_type, ...commonParams } =
     input;
-  const progressToken = extra._meta?.progressToken;
+  const progressToken = ctx.mcpReq._meta?.progressToken;
   const total = prompts.length;
   let done = 0;
   const supportsImageContent = support_image_mcp_response_type !== false;
@@ -26,7 +21,7 @@ export const registerGenerateMultipleImagesTool = async (
     const modelId = resolveImageModelId(model_id);
     const notify = async (message: string) => {
       if (progressToken === undefined) return;
-      await extra.sendNotification({
+      await ctx.mcpReq.notify({
         method: "notifications/progress",
         params: { progressToken, progress: done, total, message },
       });
@@ -36,6 +31,7 @@ export const registerGenerateMultipleImagesTool = async (
 
     const generationPromises = prompts.map(async (prompt) => {
       const [output] = (await replicate.run(modelId, {
+        signal: ctx.mcpReq.signal,
         input: { prompt, ...commonParams },
       })) as [FileOutput];
 

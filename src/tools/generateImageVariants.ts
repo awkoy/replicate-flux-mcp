@@ -1,12 +1,7 @@
 import { ImageVariantsGenerationParams } from "../types/index.js";
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
-import {
-  CallToolResult,
-  ServerNotification,
-  ServerRequest,
-} from "@modelcontextprotocol/sdk/types.js";
-import { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
+import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server";
 import { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
@@ -21,7 +16,7 @@ type Variant = {
 
 export const registerGenerateImageVariantsTool = async (
   input: ImageVariantsGenerationParams,
-  extra: RequestHandlerExtra<ServerRequest, ServerNotification>
+  ctx: ServerContext
 ): Promise<CallToolResult> => {
   const {
     prompt,
@@ -43,11 +38,11 @@ export const registerGenerateImageVariantsTool = async (
       : num_variants;
     const supportsImageContent = support_image_mcp_response_type !== false;
 
-    const progressToken = extra._meta?.progressToken;
+    const progressToken = ctx.mcpReq._meta?.progressToken;
     let done = 0;
     const notify = async (message: string) => {
       if (progressToken === undefined) return;
-      await extra.sendNotification({
+      await ctx.mcpReq.notify({
         method: "notifications/progress",
         params: {
           progressToken,
@@ -73,6 +68,7 @@ export const registerGenerateImageVariantsTool = async (
         }
 
         const [output] = (await replicate.run(modelId, {
+          signal: ctx.mcpReq.signal,
           input: {
             prompt: variantPrompt,
             seed: variantSeed,

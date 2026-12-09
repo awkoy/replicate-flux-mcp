@@ -1,14 +1,14 @@
-import { server } from "../server/index.js";
 import {
   ListResourcesCallback,
+  McpServer,
   ResourceTemplate,
-} from "@modelcontextprotocol/sdk/server/mcp.js";
+} from "@modelcontextprotocol/server";
 import { replicate } from "../services/replicate.js";
 import { urlToSvg } from "../utils/image.js";
 import { CONFIG } from "../config/index.js";
 import { fetchAllPredictions } from "./fetchPredictions.js";
 
-export const registerSvgListResource = () => {
+export const registerSvgListResource = (server: McpServer) => {
   const list: ListResourcesCallback = async () => {
     const predictions = await fetchAllPredictions("svglist");
     return {

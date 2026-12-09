@@ -1,10 +1,11 @@
 import { RunModelParams } from "../types/index.js";
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
-import {
+import type {
   CallToolResult,
+  ServerContext,
   TextContent,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import { assertAllowedModelId } from "../utils/model.js";
 import { FileOutput } from "replicate";
 
@@ -82,12 +83,14 @@ function normalizeOutput(output: unknown) {
 }
 
 export const registerRunModelTool = async (
-  input: RunModelParams
+  input: RunModelParams,
+  ctx: ServerContext
 ): Promise<CallToolResult> => {
   try {
     assertAllowedModelId(input.model_id);
     const modelId = input.model_id;
     const output = await replicate.run(modelId, {
+      signal: ctx.mcpReq.signal,
       input: input.input ?? {},
     });
     const { urls, text } = normalizeOutput(output);

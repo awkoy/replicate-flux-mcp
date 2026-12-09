@@ -1,20 +1,19 @@
 import { z } from "zod";
-import { server } from "../server/index.js";
-import { GetPromptResult } from "@modelcontextprotocol/sdk/types.js";
+import type { GetPromptResult, McpServer } from "@modelcontextprotocol/server";
 
 const userMessage = (text: string): GetPromptResult["messages"][number] => ({
   role: "user",
   content: { type: "text", text },
 });
 
-export const registerAllPrompts = () => {
+export const registerAllPrompts = (server: McpServer) => {
   server.registerPrompt(
     "logo",
     {
       title: "Logo generation",
       description:
         "Produce a clean, professional logo for a brand using Flux Schnell.",
-      argsSchema: {
+      argsSchema: z.object({
         brand: z.string().describe("Brand or product name"),
         style: z
           .string()
@@ -24,7 +23,7 @@ export const registerAllPrompts = () => {
           .string()
           .describe("Color palette description, e.g. 'navy and gold'")
           .optional(),
-      },
+      }),
     },
     ({ brand, style, palette }) => ({
       description: `Logo for ${brand}`,
@@ -45,7 +44,7 @@ export const registerAllPrompts = () => {
       title: "Portrait generation",
       description:
         "Generate a photoreal portrait with controlled lighting and framing.",
-      argsSchema: {
+      argsSchema: z.object({
         subject: z.string().describe("Subject description"),
         mood: z
           .string()
@@ -55,7 +54,7 @@ export const registerAllPrompts = () => {
           .string()
           .describe("Lens / framing: e.g. '85mm headshot'")
           .optional(),
-      },
+      }),
     },
     ({ subject, mood, lens }) => ({
       description: `Portrait of ${subject}`,
@@ -76,13 +75,13 @@ export const registerAllPrompts = () => {
     {
       title: "SVG icon",
       description: "Produce a single vector icon via the Recraft V3 SVG model.",
-      argsSchema: {
+      argsSchema: z.object({
         concept: z.string().describe("What the icon should represent"),
         style: z
           .string()
           .describe("Icon style: 'line_art', 'engraving', 'linocut', 'any'")
           .optional(),
-      },
+      }),
     },
     ({ concept, style }) => ({
       description: `SVG icon: ${concept}`,
@@ -102,13 +101,13 @@ export const registerAllPrompts = () => {
     {
       title: "Product shot",
       description: "Studio product photography composition.",
-      argsSchema: {
+      argsSchema: z.object({
         product: z.string().describe("Product being shot"),
         surface: z
           .string()
           .describe("Surface / backdrop, e.g. 'matte white seamless'")
           .optional(),
-      },
+      }),
     },
     ({ product, surface }) => ({
       description: `Product shot: ${product}`,
@@ -130,13 +129,13 @@ export const registerAllPrompts = () => {
       title: "Isometric technical diagram",
       description:
         "Produce an isometric illustration suitable for docs / architecture slides.",
-      argsSchema: {
+      argsSchema: z.object({
         subject: z.string().describe("What to diagram"),
         emphasis: z
           .string()
           .describe("What to emphasize in the composition")
           .optional(),
-      },
+      }),
     },
     ({ subject, emphasis }) => ({
       description: `Isometric diagram: ${subject}`,

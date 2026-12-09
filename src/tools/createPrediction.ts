@@ -1,7 +1,7 @@
 import { CreatePredictionParams } from "../types/index.js";
 import { pollForCompletion, replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResult } from "@modelcontextprotocol/server";
 import { resolveImageModelId } from "../utils/model.js";
 
 export const registerCreatePredictionTool = async (

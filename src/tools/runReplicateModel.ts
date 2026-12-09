@@ -1,7 +1,10 @@
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
 import { outputToBase64 } from "../utils/image.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type {
+  CallToolResult,
+  ServerContext,
+} from "@modelcontextprotocol/server";
 import type { FileOutput } from "replicate";
 import { CONFIG } from "../config/index.js";
 import { RunReplicateModelParams } from "../types/index.js";
@@ -25,7 +28,8 @@ const guessMime = (url: string) => {
 const isImageMime = (mime: string) => mime.startsWith("image/");
 
 export const registerRunReplicateModelTool = async (
-  args: RunReplicateModelParams
+  args: RunReplicateModelParams,
+  ctx: ServerContext
 ): Promise<CallToolResult> => {
   try {
     const [ownerName] = args.model.split(":");
@@ -49,6 +53,7 @@ export const registerRunReplicateModelTool = async (
     }
 
     const output = await replicate.run(args.model as `${string}/${string}`, {
+      signal: ctx.mcpReq.signal,
       input: args.input,
       wait: { mode: "block", timeout: args.prefer_wait },
     });

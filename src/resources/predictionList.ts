@@ -1,12 +1,12 @@
 import {
   ListResourcesCallback,
+  McpServer,
   ResourceTemplate,
-} from "@modelcontextprotocol/sdk/server/mcp.js";
+} from "@modelcontextprotocol/server";
 import { replicate } from "../services/replicate.js";
 import { fetchAllPredictions } from "./fetchPredictions.js";
-import { server } from "../server/index.js";
 
-export const registerPreditionListResource = () => {
+export const registerPreditionListResource = (server: McpServer) => {
   const list: ListResourcesCallback = async () => {
     const predictions = await fetchAllPredictions("predictions");
     return {

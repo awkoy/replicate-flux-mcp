@@ -417,6 +417,7 @@ npm run inspector
 This project currently has no automated test suite. Verification is done via:
 
 - `npm run build` — TypeScript type-checking catches most regressions.
+- `npm test` — after a build, starts the server over stdio with a dummy token and checks the handshake plus the tool, prompt and resource-template listings (no call is made to Replicate).
 - `npm run inspector` — drives the built binary through the official MCP Inspector for end-to-end smoke testing of tools, resources, and prompts.
 
 Contributions adding a proper test framework (e.g. Vitest + an MCP stdio client harness) are welcome.
@@ -425,7 +426,7 @@ Contributions adding a proper test framework (e.g. Vitest + an MCP stdio client 
 
 ### Stack
 
-- **Model Context Protocol SDK** - Core MCP functionality for tool and resource management
+- **Model Context Protocol SDK v2** (`@modelcontextprotocol/server`) - Core MCP functionality; serves both 2025-era clients and the 2026-07-28 protocol revision over stdio. Requires Node.js 20+
 - **Replicate API** - Provides access to state-of-the-art AI image generation models
 - **TypeScript** - Ensures type safety and leverages modern JavaScript features
 - **Zod** - Implements runtime type validation for robust API interactions

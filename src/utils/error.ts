@@ -1,4 +1,4 @@
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResult } from "@modelcontextprotocol/server";
 
 export function handleError(error: unknown): CallToolResult {
   const message = error instanceof Error ? error.message : String(error);
