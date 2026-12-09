@@ -35,12 +35,12 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
     "replicate": "^1.4.0",
-    "zod": "^3.25.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.13.10",
-    "shx": "^0.3.4",
-    "typescript": "^5.8.2"
+    "@types/node": "^22.20.7",
+    "shx": "^0.4.0",
+    "typescript": "^7.0.2"
   },
   "engines": {
     "node": ">=18"

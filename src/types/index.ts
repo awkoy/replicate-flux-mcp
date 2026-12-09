@@ -201,7 +201,7 @@ export const runReplicateModelSchema = {
       "Replicate model reference in 'owner/name' or 'owner/name:version' form, e.g. 'stability-ai/sdxl' or 'black-forest-labs/flux-1.1-pro:abc123'"
     ),
   input: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .describe(
       "Model input parameters. Call get_model_schema first if you don't know the shape."
     ),
@@ -302,7 +302,7 @@ export const runModelSchema = {
     .min(1)
     .describe("Replicate model id to run (allowlist only)"),
   input: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .optional()
     .describe("Input payload for the selected model"),
 };
