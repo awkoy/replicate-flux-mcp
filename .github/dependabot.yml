@@ -1,0 +1,33 @@
+version: 2
+updates:
+  # npm: weekly, grouped minor/patch, and never a release younger than a week
+  # (most malicious publishes are yanked within hours).
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # GitHub Actions are pinned to commit SHAs; Dependabot bumps SHA and comment.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The pinned node:24-alpine digest. Majors are ignored: odd Node majors are
+  # short-lived non-LTS lines, so 24 -> 26 is a deliberate change by hand.
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]

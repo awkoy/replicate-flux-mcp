@@ -5,6 +5,8 @@ import { registerAllPrompts } from "../prompts/index.js";
 import { registerAllResources } from "../resources/index.js";
 import { registerAllTools } from "../tools/index.js";
 
+export const LIST_CACHE = { ttlMs: 5 * 60_000, cacheScope: "private" } as const;
+
 /**
  * Builds a fully registered server instance. `serveStdio` calls this once per
  * connection and uses the same factory for both protocol eras (2025-xx
@@ -14,9 +16,9 @@ export function createServer(): McpServer {
   const server = new McpServer(
     {
       name: CONFIG.serverName,
-      title: "Replicate Flux MCP",
+      title: CONFIG.serverTitle,
       version: CONFIG.serverVersion,
-      websiteUrl: "https://github.com/awkoy/replicate-flux-mcp",
+      websiteUrl: CONFIG.serverUrl,
     },
     {
       capabilities: {
@@ -27,7 +29,21 @@ export function createServer(): McpServer {
       instructions:
         "MCP server for Replicate models. Use generate_image / generate_svg " +
         "for text-to-image and text-to-SVG, run_replicate_model for any other " +
-        "Replicate model (call get_model_schema first to learn its inputs).",
+        "Replicate model (call get_model_schema first to learn its inputs). " +
+        "Errors end with a `Fix:` line that says how to correct the call. " +
+        "Every generation is billed to the user's Replicate account: do not " +
+        "repeat a call just to retry, check prediction_list first.",
+      // Cache hints for 2026-07-28 clients (SEP-2549). The tool, prompt and
+      // template lists only change with the process's environment, so a
+      // client may keep them for five minutes; `private` because they depend
+      // on this operator's REPLICATE_* settings. resources/list (prediction
+      // history) and resource reads are live data and keep the SDK default.
+      cacheHints: {
+        "server/discover": LIST_CACHE,
+        "tools/list": LIST_CACHE,
+        "prompts/list": LIST_CACHE,
+        "resources/templates/list": LIST_CACHE,
+      },
     }
   );
 
@@ -39,7 +55,19 @@ export function createServer(): McpServer {
 }
 
 export function startServer() {
-  const handle = serveStdio(createServer, {
+  const handle = serveStdio(() => {
+    try {
+      return createServer();
+    } catch (error) {
+      // serveStdio reports a failed factory only through onerror, after which
+      // the process would sit on stdin serving nothing. Fail loudly instead.
+      console.error(
+        "Failed to start stdio server:",
+        error instanceof Error ? error.message : String(error)
+      );
+      process.exit(1);
+    }
+  }, {
     onerror: (error) => console.error("MCP transport error:", error.message),
   });
   console.error(

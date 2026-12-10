@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+    branches: ["main"]
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+# Least privilege: CI only reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The engines floor and the current LTS the Docker image runs on.
+        node: ["22", "24"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install dependencies
+        # `npm ci` installs exactly what package-lock.json pins (`npm install`
+        # would re-resolve and rewrite it). --ignore-scripts blocks dependency
+        # lifecycle scripts, the main npm malware vector; nothing in this tree
+        # needs them, and our own build runs explicitly below.
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Audit production dependencies
+        # Fail on a high/critical advisory in a shipped (runtime) dependency.
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Typecheck and build
+        run: npm run build
+
+      - name: Run tests
+        # tests/cli.test.ts and tests/stdio.test.ts spawn build/index.js.
+        run: npm test
+
+  docker:
+    # Builds the image (nothing is pushed) so a Dockerfile or .dockerignore
+    # change breaks the PR, not a later release.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: replicate-flux-mcp:ci
+
+      - name: Smoke test
+        # --version needs no token; LICENSE has to ship in the image.
+        run: |
+          docker run --rm replicate-flux-mcp:ci node build/index.js --version
+          docker run --rm replicate-flux-mcp:ci sh -c 'test -f LICENSE'

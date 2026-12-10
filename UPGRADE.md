@@ -10,7 +10,7 @@ at 1.32.2) is a maintenance line that stops at the 2025-11-25 spec.
 | ------------------------------ | ---------------------------------- | ------------------------------------- |
 | MCP SDK                        | `@modelcontextprotocol/sdk` ^1.29  | `@modelcontextprotocol/server` ^2.5.0 |
 | `zod`                          | ^4.6.7                             | ^4.6.7 (v2 needs zod ≥ 4.2)           |
-| Node.js (`engines`)            | >= 18                              | >= 20 (required by SDK v2)            |
+| Node.js (`engines`)            | >= 18                              | >= 22 (SDK v2 needs 20; Node 20 is EOL since April 2026, CI tests 22 and 24) |
 
 What changed in `src/`:
 
@@ -37,8 +37,9 @@ Wire-level differences a client can observe:
 - Optional prompt arguments now carry their descriptions.
 - The `logging` capability is no longer advertised.
 
-Verify with `npm run build && npm test` (stdio handshake and listings, no
-Replicate calls) and `npm audit`.
+Verify with `npm run build && npm test` (Vitest: in-memory and stdio tests,
+interface check against the v0.4.1 baseline, no Replicate calls) and
+`npm audit`.
 
 Reference: <https://ts.sdk.modelcontextprotocol.io/v2/migration/upgrade-to-v2>
 
