@@ -12,6 +12,17 @@ export const IMAGE_GENERATION_MODEL_IDS = [
   "ideogram-ai/ideogram-v3-turbo",
   "black-forest-labs/flux-1.1-pro",
   "black-forest-labs/flux-dev",
+  "black-forest-labs/flux-3.1-image",
+  "black-forest-labs/flux-3-image",
+  "black-forest-labs/flux-2-max",
+  "black-forest-labs/flux-2-pro",
+  "black-forest-labs/flux-2-flex",
+  "black-forest-labs/flux-2-dev",
+  "black-forest-labs/flux-2-klein-4b",
+  "black-forest-labs/flux-2-klein-9b",
+  "black-forest-labs/flux-1.1-pro-ultra",
+  "black-forest-labs/flux-krea-dev",
+  "black-forest-labs/flux-kontext-max",
 ] as const satisfies readonly ReplicateModelId[];
 
 export const SVG_GENERATION_MODEL_IDS = [

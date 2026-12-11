@@ -8,6 +8,7 @@ import type {
 import { urlToSvg } from "../utils/image.js";
 import { FileOutput } from "replicate";
 import { resolveSvgModelId } from "../utils/model.js";
+import { saveOutput, savedContent, savedField } from "../utils/saveOutput.js";
 
 export const registerGenerateSvgTool = async (
   input: SvgGenerationParams,
@@ -20,7 +21,7 @@ export const registerGenerateSvgTool = async (
       input,
     })) as FileOutput;
 
-    const svgUrl = output.url() as unknown as string;
+    const svgUrl = String(output.url());
     if (!svgUrl) {
       throw new Error("Failed to generate SVG URL");
     }
@@ -32,8 +33,10 @@ export const registerGenerateSvgTool = async (
       svg = undefined;
     }
 
+    const saved = await saveOutput(output, "generate_svg", { format: "svg", data: svg });
     const content: CallToolResult["content"] = [
       { type: "text", text: `Generated SVG URL: ${svgUrl}` },
+      ...savedContent(saved),
     ];
     if (svg) content.push({ type: "text", text: svg });
 
@@ -45,6 +48,7 @@ export const registerGenerateSvgTool = async (
         size: input.size,
         style: input.style,
         ...(svg ? { svg } : {}),
+        ...savedField(saved),
       },
     };
   } catch (error) {

@@ -8,6 +8,7 @@ import type {
 } from "@modelcontextprotocol/server";
 import { assertAllowedModelId } from "../utils/model.js";
 import { FileOutput } from "replicate";
+import { saveOutputs, savedContent } from "../utils/saveOutput.js";
 
 function isFileOutput(value: unknown): value is FileOutput {
   return (
@@ -31,7 +32,7 @@ function normalizeOutput(output: unknown) {
   const textParts: string[] = [];
 
   if (isFileOutput(output)) {
-    const url = output.url() as unknown as string;
+    const url = String(output.url());
     if (url) {
       urls.push(url);
     } else {
@@ -43,7 +44,7 @@ function normalizeOutput(output: unknown) {
   if (Array.isArray(output)) {
     for (const item of output) {
       if (isFileOutput(item)) {
-        const url = item.url() as unknown as string;
+        const url = String(item.url());
         if (url) {
           urls.push(url);
         } else {
@@ -94,6 +95,7 @@ export const registerRunModelTool = async (
       input: input.input ?? {},
     });
     const { urls, text } = normalizeOutput(output);
+    const saved = await saveOutputs(output, "run_model");
 
     const content: TextContent[] = [
       {
@@ -106,7 +108,7 @@ export const registerRunModelTool = async (
       content.push({
         type: "text",
         text: `Output URLs:\n${urls.join("\n")}`,
-      });
+      }, ...savedContent(saved));
     }
 
     if (text) {

@@ -1,11 +1,16 @@
 import { z } from "zod";
+import { IMAGE_GENERATION_MODEL_IDS } from "../utils/model.js";
 
 const imageModelIdParam = {
   model_id: z
     .string()
     .min(1)
     .optional()
-    .describe("Optional Replicate model id (allowlist only)"),
+    .describe(
+      `Optional Replicate image model id. Defaults to REPLICATE_IMAGE_MODEL_ID, else black-forest-labs/flux-schnell. Allowed: ${IMAGE_GENERATION_MODEL_IDS.join(
+        ", "
+      )}. The other parameters are flux-schnell's; for any other model, parameters it does not declare (or values outside its allowed range) are left out and the model's own defaults apply.`
+    ),
 };
 
 const supportImageResponseParam = {
@@ -107,6 +112,7 @@ const imageGenerationOutputShape = {
   format: z.enum(["webp", "jpg", "png"]).describe("Output image format"),
   aspect_ratio: z.string().describe("Aspect ratio of the generated image"),
   seed: z.number().int().optional().describe("Seed used for generation, if set"),
+  saved_path: z.string().optional().describe("Absolute local path of the saved copy, when REPLICATE_OUTPUT_DIR is set"),
 };
 export const imageGenerationOutputSchema = z.object(imageGenerationOutputShape);
 
@@ -146,6 +152,7 @@ const svgGenerationOutputShape = {
   size: z.string().describe("Size of the generated SVG"),
   style: z.string().describe("Style used to render the SVG"),
   svg: z.string().optional().describe("Inline SVG markup, if fetched successfully"),
+  saved_path: z.string().optional().describe("Absolute local path of the saved copy, when REPLICATE_OUTPUT_DIR is set"),
 };
 export const svgGenerationOutputSchema = z.object(svgGenerationOutputShape);
 
@@ -188,6 +195,7 @@ const multiImageGenerationOutputShape = {
       z.object({
         url: z.string().url(),
         prompt: z.string(),
+        saved_path: z.string().optional().describe("Absolute local path of the saved copy, when REPLICATE_OUTPUT_DIR is set"),
       })
     )
     .describe("Generated images paired with their source prompt"),
@@ -290,6 +298,7 @@ const imageVariantsGenerationOutputShape = {
         url: z.string().url(),
         prompt_used: z.string(),
         seed: z.number().int().optional(),
+        saved_path: z.string().optional().describe("Absolute local path of the saved copy, when REPLICATE_OUTPUT_DIR is set"),
       })
     )
     .describe("Generated variants with the prompt and seed that produced each"),

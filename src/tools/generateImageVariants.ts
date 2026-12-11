@@ -2,9 +2,14 @@ import { ImageVariantsGenerationParams } from "../types/index.js";
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
 import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server";
-import { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
+import { saveOutput, savedContent, savedField, type SavedFile } from "../utils/saveOutput.js";
+import {
+  firstFileOutput,
+  formatFromUrl,
+  getModelInputAdapter,
+} from "../utils/modelInput.js";
 
 type Variant = {
   variant_index: number;
@@ -12,6 +17,7 @@ type Variant = {
   prompt_used: string;
   seed?: number;
   imageBase64?: string;
+  saved?: SavedFile;
 };
 
 export const registerGenerateImageVariantsTool = async (
@@ -31,6 +37,7 @@ export const registerGenerateImageVariantsTool = async (
 
   try {
     const modelId = resolveImageModelId(model_id);
+    const fitInput = await getModelInputAdapter(modelId);
     const usingPromptVariations =
       !!prompt_variations && prompt_variations.length > 0;
     const effectiveVariants = usingPromptVariations
@@ -67,16 +74,21 @@ export const registerGenerateImageVariantsTool = async (
             variation_mode === "append" ? `${prompt} ${variation}` : variation;
         }
 
-        const [output] = (await replicate.run(modelId, {
-          signal: ctx.mcpReq.signal,
-          input: {
-            prompt: variantPrompt,
-            seed: variantSeed,
-            ...commonParams,
-          },
-        })) as [FileOutput];
+        const output = firstFileOutput(
+          await replicate.run(modelId, {
+            signal: ctx.mcpReq.signal,
+            input: fitInput({
+              prompt: variantPrompt,
+              seed: variantSeed,
+              ...commonParams,
+            }),
+          })
+        );
 
-        const imageUrl = output.url() as unknown as string;
+        const imageUrl = String(output.url());
+        const saved = await saveOutput(output, "generate_image_variants", {
+          format: formatFromUrl(imageUrl) ?? input.output_format,
+        });
         const imageBase64 = supportsImageContent
           ? await outputToBase64(output)
           : undefined;
@@ -89,6 +101,7 @@ export const registerGenerateImageVariantsTool = async (
           url: imageUrl,
           prompt_used: variantPrompt,
           imageBase64,
+          saved,
         };
         if (variantSeed !== undefined) variant.seed = variantSeed;
         return variant;
@@ -96,7 +109,7 @@ export const registerGenerateImageVariantsTool = async (
     );
 
     const variants = await Promise.all(generationPromises);
-    const mimeType = mimeFor(input.output_format);
+    const format = formatFromUrl(variants[0].url) ?? input.output_format;
 
     const content: CallToolResult["content"] = [
       {
@@ -112,9 +125,13 @@ export const registerGenerateImageVariantsTool = async (
       if (usingPromptVariations) description += `\nPrompt: "${v.prompt_used}"`;
       else if (v.seed !== undefined) description += ` (seed: ${v.seed})`;
       description += `\nImage URL: ${v.url}`;
-      content.push({ type: "text", text: `\n\n${description}` });
+      content.push({ type: "text", text: `\n\n${description}` }, ...savedContent(v.saved));
       if (supportsImageContent && v.imageBase64) {
-        content.push({ type: "image", data: v.imageBase64, mimeType });
+        content.push({
+          type: "image",
+          data: v.imageBase64,
+          mimeType: mimeFor(formatFromUrl(v.url) ?? format),
+        });
       }
     }
 
@@ -123,6 +140,7 @@ export const registerGenerateImageVariantsTool = async (
       url: v.url,
       prompt_used: v.prompt_used,
       ...(v.seed !== undefined ? { seed: v.seed } : {}),
+      ...savedField(v.saved),
     }));
 
     return {
@@ -131,7 +149,7 @@ export const registerGenerateImageVariantsTool = async (
         base_prompt: prompt,
         variation_mode: usingPromptVariations ? variation_mode : "seed",
         variants: structuredVariants,
-        format: input.output_format,
+        format,
         aspect_ratio: input.aspect_ratio,
       },
     };
