@@ -127,7 +127,8 @@ export const registerAllTools = (server: McpServer) => {
     "run_model",
     {
       title: "Run whitelisted Replicate model",
-      description: "Run a whitelisted Replicate model with a raw input payload",
+      description:
+        "Run a model from this server's built-in, fixed allowlist (its image, SVG, video and image-restore models) with a raw input payload sent unchanged. Unlike run_replicate_model, it ignores REPLICATE_MODEL_ALLOWLIST and cannot run models outside that built-in list; use run_replicate_model to run any Replicate model (optionally restricted by REPLICATE_MODEL_ALLOWLIST).",
       inputSchema: runModelSchema,
       annotations: externalWriteAnnotations,
     },
