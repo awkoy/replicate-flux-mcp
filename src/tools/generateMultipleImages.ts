@@ -5,6 +5,7 @@ import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server
 import { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
+import { saveOutput, savedContent, savedField } from "../utils/saveOutput.js";
 
 export const registerGenerateMultipleImagesTool = async (
   input: MultiImageGenerationParams,
@@ -36,6 +37,7 @@ export const registerGenerateMultipleImagesTool = async (
       })) as [FileOutput];
 
       const imageUrl = output.url() as unknown as string;
+      const saved = await saveOutput(output, "generate_multiple_images", { format: input.output_format });
       const imageBase64 = supportsImageContent
         ? await outputToBase64(output)
         : undefined;
@@ -43,7 +45,7 @@ export const registerGenerateMultipleImagesTool = async (
       done += 1;
       await notify(`Completed ${done}/${total}`);
 
-      return { prompt, imageUrl, imageBase64 };
+      return { prompt, imageUrl, imageBase64, saved };
     });
 
     const results = await Promise.all(generationPromises);
@@ -60,7 +62,7 @@ export const registerGenerateMultipleImagesTool = async (
       content.push({
         type: "text",
         text: `\n\nPrompt: "${result.prompt}"\nImage URL: ${result.imageUrl}`,
-      });
+      }, ...savedContent(result.saved));
       if (supportsImageContent && result.imageBase64) {
         content.push({
           type: "image",
@@ -73,7 +75,7 @@ export const registerGenerateMultipleImagesTool = async (
     return {
       content,
       structuredContent: {
-        images: results.map((r) => ({ url: r.imageUrl, prompt: r.prompt })),
+        images: results.map((r) => ({ url: r.imageUrl, prompt: r.prompt, ...savedField(r.saved) })),
         format: input.output_format,
         aspect_ratio: input.aspect_ratio,
       },
