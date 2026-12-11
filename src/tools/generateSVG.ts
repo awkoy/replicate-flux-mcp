@@ -21,7 +21,7 @@ export const registerGenerateSvgTool = async (
       input,
     })) as FileOutput;
 
-    const svgUrl = output.url() as unknown as string;
+    const svgUrl = String(output.url());
     if (!svgUrl) {
       throw new Error("Failed to generate SVG URL");
     }

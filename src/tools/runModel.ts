@@ -32,7 +32,7 @@ function normalizeOutput(output: unknown) {
   const textParts: string[] = [];
 
   if (isFileOutput(output)) {
-    const url = output.url() as unknown as string;
+    const url = String(output.url());
     if (url) {
       urls.push(url);
     } else {
@@ -44,7 +44,7 @@ function normalizeOutput(output: unknown) {
   if (Array.isArray(output)) {
     for (const item of output) {
       if (isFileOutput(item)) {
-        const url = item.url() as unknown as string;
+        const url = String(item.url());
         if (url) {
           urls.push(url);
         } else {

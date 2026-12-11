@@ -65,7 +65,7 @@ export const registerRunReplicateModelTool = async (
 
     for (const item of items) {
       if (isFileOutput(item)) {
-        const url = item.url() as unknown as string;
+        const url = String(item.url());
         if (args.return_as !== "base64") {
           content.push({ type: "text", text: `Output URL: ${url}` });
         }

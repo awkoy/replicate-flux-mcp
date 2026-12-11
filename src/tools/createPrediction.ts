@@ -7,6 +7,7 @@ import type {
 } from "@modelcontextprotocol/server";
 import { resolveImageModelId } from "../utils/model.js";
 import { CONFIG } from "../config/index.js";
+import { getModelInputAdapter } from "../utils/modelInput.js";
 
 export const registerCreatePredictionTool = async (
   input: CreatePredictionParams,
@@ -16,9 +17,10 @@ export const registerCreatePredictionTool = async (
     const signal = ctx.mcpReq.signal;
     const { model_id, ...predictionInput } = input;
     const modelId = resolveImageModelId(model_id);
+    const fitInput = await getModelInputAdapter(modelId);
     const prediction = await replicate.predictions.create({
       model: modelId,
-      input: predictionInput,
+      input: fitInput(predictionInput),
       signal,
     });
 

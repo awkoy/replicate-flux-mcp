@@ -1,11 +1,16 @@
 import { z } from "zod";
+import { IMAGE_GENERATION_MODEL_IDS } from "../utils/model.js";
 
 const imageModelIdParam = {
   model_id: z
     .string()
     .min(1)
     .optional()
-    .describe("Optional Replicate model id (allowlist only)"),
+    .describe(
+      `Optional Replicate image model id. Defaults to REPLICATE_IMAGE_MODEL_ID, else black-forest-labs/flux-schnell. Allowed: ${IMAGE_GENERATION_MODEL_IDS.join(
+        ", "
+      )}. The other parameters are flux-schnell's; for any other model, parameters it does not declare (or values outside its allowed range) are left out and the model's own defaults apply.`
+    ),
 };
 
 const supportImageResponseParam = {

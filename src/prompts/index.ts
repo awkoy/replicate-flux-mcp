@@ -12,7 +12,7 @@ export const registerAllPrompts = (server: McpServer) => {
     {
       title: "Logo generation",
       description:
-        "Produce a clean, professional logo for a brand using Flux Schnell.",
+        "Produce a clean, professional logo for a brand with the configured image model.",
       argsSchema: z.object({
         brand: z.string().describe("Brand or product name"),
         style: z
