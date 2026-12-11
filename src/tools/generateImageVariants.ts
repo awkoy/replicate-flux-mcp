@@ -2,9 +2,13 @@ import { ImageVariantsGenerationParams } from "../types/index.js";
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
 import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server";
-import { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
+import {
+  firstFileOutput,
+  formatFromUrl,
+  getModelInputAdapter,
+} from "../utils/modelInput.js";
 
 type Variant = {
   variant_index: number;
@@ -31,6 +35,7 @@ export const registerGenerateImageVariantsTool = async (
 
   try {
     const modelId = resolveImageModelId(model_id);
+    const fitInput = await getModelInputAdapter(modelId);
     const usingPromptVariations =
       !!prompt_variations && prompt_variations.length > 0;
     const effectiveVariants = usingPromptVariations
@@ -67,16 +72,18 @@ export const registerGenerateImageVariantsTool = async (
             variation_mode === "append" ? `${prompt} ${variation}` : variation;
         }
 
-        const [output] = (await replicate.run(modelId, {
-          signal: ctx.mcpReq.signal,
-          input: {
-            prompt: variantPrompt,
-            seed: variantSeed,
-            ...commonParams,
-          },
-        })) as [FileOutput];
+        const output = firstFileOutput(
+          await replicate.run(modelId, {
+            signal: ctx.mcpReq.signal,
+            input: fitInput({
+              prompt: variantPrompt,
+              seed: variantSeed,
+              ...commonParams,
+            }),
+          })
+        );
 
-        const imageUrl = output.url() as unknown as string;
+        const imageUrl = String(output.url());
         const imageBase64 = supportsImageContent
           ? await outputToBase64(output)
           : undefined;
@@ -96,7 +103,7 @@ export const registerGenerateImageVariantsTool = async (
     );
 
     const variants = await Promise.all(generationPromises);
-    const mimeType = mimeFor(input.output_format);
+    const format = formatFromUrl(variants[0].url) ?? input.output_format;
 
     const content: CallToolResult["content"] = [
       {
@@ -114,7 +121,11 @@ export const registerGenerateImageVariantsTool = async (
       description += `\nImage URL: ${v.url}`;
       content.push({ type: "text", text: `\n\n${description}` });
       if (supportsImageContent && v.imageBase64) {
-        content.push({ type: "image", data: v.imageBase64, mimeType });
+        content.push({
+          type: "image",
+          data: v.imageBase64,
+          mimeType: mimeFor(formatFromUrl(v.url) ?? format),
+        });
       }
     }
 
@@ -131,7 +142,7 @@ export const registerGenerateImageVariantsTool = async (
         base_prompt: prompt,
         variation_mode: usingPromptVariations ? variation_mode : "seed",
         variants: structuredVariants,
-        format: input.output_format,
+        format,
         aspect_ratio: input.aspect_ratio,
       },
     };

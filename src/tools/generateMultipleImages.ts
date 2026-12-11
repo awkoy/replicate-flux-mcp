@@ -2,9 +2,13 @@ import { MultiImageGenerationParams } from "../types/index.js";
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
 import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server";
-import { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
+import {
+  firstFileOutput,
+  formatFromUrl,
+  getModelInputAdapter,
+} from "../utils/modelInput.js";
 
 export const registerGenerateMultipleImagesTool = async (
   input: MultiImageGenerationParams,
@@ -19,6 +23,7 @@ export const registerGenerateMultipleImagesTool = async (
 
   try {
     const modelId = resolveImageModelId(model_id);
+    const fitInput = await getModelInputAdapter(modelId);
     const notify = async (message: string) => {
       if (progressToken === undefined) return;
       await ctx.mcpReq.notify({
@@ -30,12 +35,14 @@ export const registerGenerateMultipleImagesTool = async (
     await notify(`Starting ${total} image generations`);
 
     const generationPromises = prompts.map(async (prompt) => {
-      const [output] = (await replicate.run(modelId, {
-        signal: ctx.mcpReq.signal,
-        input: { prompt, ...commonParams },
-      })) as [FileOutput];
+      const output = firstFileOutput(
+        await replicate.run(modelId, {
+          signal: ctx.mcpReq.signal,
+          input: fitInput({ prompt, ...commonParams }),
+        })
+      );
 
-      const imageUrl = output.url() as unknown as string;
+      const imageUrl = String(output.url());
       const imageBase64 = supportsImageContent
         ? await outputToBase64(output)
         : undefined;
@@ -47,7 +54,7 @@ export const registerGenerateMultipleImagesTool = async (
     });
 
     const results = await Promise.all(generationPromises);
-    const mimeType = mimeFor(input.output_format);
+    const format = formatFromUrl(results[0].imageUrl) ?? input.output_format;
 
     const content: CallToolResult["content"] = [
       {
@@ -65,7 +72,7 @@ export const registerGenerateMultipleImagesTool = async (
         content.push({
           type: "image",
           data: result.imageBase64,
-          mimeType,
+          mimeType: mimeFor(formatFromUrl(result.imageUrl) ?? format),
         });
       }
     }
@@ -74,7 +81,7 @@ export const registerGenerateMultipleImagesTool = async (
       content,
       structuredContent: {
         images: results.map((r) => ({ url: r.imageUrl, prompt: r.prompt })),
-        format: input.output_format,
+        format,
         aspect_ratio: input.aspect_ratio,
       },
     };
