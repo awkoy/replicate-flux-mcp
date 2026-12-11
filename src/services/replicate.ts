@@ -1,4 +1,4 @@
-import Replicate from "replicate";
+import Replicate, { type Prediction } from "replicate";
 import { CONFIG } from "../config/index.js";
 
 export function getReplicateApiToken(): string {
@@ -16,13 +16,67 @@ export const replicate = new Replicate({
   auth: getReplicateApiToken(),
 });
 
-export async function pollForCompletion(predictionId: string) {
-  for (let i = 0; i < CONFIG.pollingAttempts; i++) {
-    const latest = await replicate.predictions.get(predictionId);
-    if (latest.status !== "starting" && latest.status !== "processing") {
-      return latest;
+export const TERMINAL_STATUSES: ReadonlySet<Prediction["status"]> = new Set([
+  "succeeded",
+  "failed",
+  "canceled",
+  "aborted",
+]);
+
+export type PollResult = {
+  /** Latest state Replicate reported for the prediction. */
+  prediction: Prediction;
+  /** False when polling gave up before the prediction reached a terminal status. */
+  done: boolean;
+};
+
+function abortError(): Error {
+  return Object.assign(new Error("The operation was aborted"), {
+    name: "AbortError",
+  });
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError());
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Polls a prediction until it reaches a terminal status or the polling budget
+ * (CONFIG.pollingAttempts x CONFIG.pollingInterval) runs out. When `signal`
+ * aborts (the MCP client cancelled the request), polling stops, the prediction
+ * is cancelled on Replicate (best effort, so it stops consuming credit) and an
+ * AbortError is thrown.
+ */
+export async function pollForCompletion(
+  prediction: Prediction,
+  { signal }: { signal?: AbortSignal } = {}
+): Promise<PollResult> {
+  let latest = prediction;
+  try {
+    for (let i = 0; i < CONFIG.pollingAttempts; i++) {
+      if (TERMINAL_STATUSES.has(latest.status)) {
+        return { prediction: latest, done: true };
+      }
+      await sleep(CONFIG.pollingInterval, signal);
+      latest = await replicate.predictions.get(latest.id, { signal });
     }
-    await new Promise((resolve) => setTimeout(resolve, CONFIG.pollingInterval));
+  } catch (error) {
+    if (signal?.aborted) {
+      await replicate.predictions.cancel(latest.id).catch(() => undefined);
+      throw abortError();
+    }
+    throw error;
   }
-  return null;
+  return { prediction: latest, done: TERMINAL_STATUSES.has(latest.status) };
 }
