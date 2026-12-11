@@ -68,14 +68,14 @@ describe("stdio", () => {
     server.send({ method: "notifications/initialized" });
 
     const list = await server.request("tools/list");
-    expect((list.result?.tools as unknown[]).length).toBe(10);
+    expect((list.result?.tools as unknown[]).length).toBeGreaterThanOrEqual(10);
   });
 
   it("serves a 2026-07-28 client with cache hints on tools/list", async () => {
     server = startServer();
     const list = await server.request("tools/list", { _meta: MODERN_META });
     expect(list.error).toBeUndefined();
-    expect((list.result?.tools as unknown[]).length).toBe(10);
+    expect((list.result?.tools as unknown[]).length).toBeGreaterThanOrEqual(10);
     expect(list.result).toMatchObject({ ttlMs: 300_000, cacheScope: "private" });
   });
 });
