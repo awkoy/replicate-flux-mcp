@@ -7,81 +7,8 @@ import type {
   TextContent,
 } from "@modelcontextprotocol/server";
 import { assertAllowedModelId } from "../utils/model.js";
-import { FileOutput } from "replicate";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
-
-function isFileOutput(value: unknown): value is FileOutput {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "url" in value &&
-    typeof (value as { url?: unknown }).url === "function"
-  );
-}
-
-function toJson(value: unknown) {
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch (error) {
-    return String(value);
-  }
-}
-
-function normalizeOutput(output: unknown) {
-  const urls: string[] = [];
-  const textParts: string[] = [];
-
-  if (isFileOutput(output)) {
-    const url = String(output.url());
-    if (url) {
-      urls.push(url);
-    } else {
-      textParts.push(toJson(output));
-    }
-    return { urls, text: textParts.join("\n") };
-  }
-
-  if (Array.isArray(output)) {
-    for (const item of output) {
-      if (isFileOutput(item)) {
-        const url = String(item.url());
-        if (url) {
-          urls.push(url);
-        } else {
-          textParts.push(toJson(item));
-        }
-        continue;
-      }
-      if (typeof item === "string") {
-        if (item.startsWith("http")) {
-          urls.push(item);
-        } else {
-          textParts.push(item);
-        }
-        continue;
-      }
-      textParts.push(toJson(item));
-    }
-    return { urls, text: textParts.join("\n") };
-  }
-
-  if (typeof output === "string") {
-    if (output.startsWith("http")) {
-      urls.push(output);
-    } else {
-      textParts.push(output);
-    }
-    return { urls, text: textParts.join("\n") };
-  }
-
-  if (output === null || output === undefined) {
-    textParts.push(String(output));
-    return { urls, text: textParts.join("\n") };
-  }
-
-  textParts.push(toJson(output));
-  return { urls, text: textParts.join("\n") };
-}
+import { outputToText } from "../utils/outputContent.js";
 
 export const registerRunModelTool = async (
   input: RunModelParams,
@@ -94,8 +21,9 @@ export const registerRunModelTool = async (
       signal: ctx.mcpReq.signal,
       input: input.input ?? {},
     });
-    const { urls, text } = normalizeOutput(output);
+    // Saving first lets the text use the Content-Type of files it read.
     const saved = await saveOutputs(output, "run_model");
+    const { urls, text } = await outputToText(output);
 
     const content: TextContent[] = [
       {

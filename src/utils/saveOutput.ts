@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { FileOutput } from "replicate";
 import { CONFIG } from "../config/index.js";
+import { findOutputFiles, isFileOutput, readOnce } from "./outputContent.js";
 
 /**
  * Optional saving of generated files to REPLICATE_OUTPUT_DIR.
@@ -15,7 +16,12 @@ import { CONFIG } from "../config/index.js";
  * billed, so a disk error becomes one line in the result instead.
  */
 
-export type SavedFile = { path?: string; error?: string };
+export type SavedFile = {
+  path?: string;
+  error?: string;
+  /** Which file of a model output this was ("output.video"); set by saveOutputs. */
+  output?: string;
+};
 
 type SaveOptions = {
   /** Known output format ("webp", "png", "svg", ...), preferred for the extension. */
@@ -44,31 +50,6 @@ const EXT_BY_MIME: Record<string, string> = {
   "model/gltf-binary": "glb",
   "text/plain": "txt",
 };
-
-const isFileOutput = (x: unknown): x is FileOutput =>
-  typeof x === "object" &&
-  x !== null &&
-  typeof (x as FileOutput).url === "function" &&
-  typeof (x as FileOutput).blob === "function";
-
-const blobs = new WeakMap<object, Promise<Blob>>();
-
-/**
- * A FileOutput is a one-shot stream: the second blob() call returns nothing.
- * Read it once and make later blob() calls on the same object (outputToBase64,
- * run_replicate_model's SVG branch) return the same bytes, so saving never
- * downloads a file twice or leaves the inline image empty.
- */
-function readOnce(output: FileOutput): Promise<Blob> {
-  let blob = blobs.get(output);
-  if (!blob) {
-    blob = output.blob();
-    blobs.set(output, blob);
-    const cached = blob;
-    (output as { blob: () => Promise<Blob> }).blob = () => cached;
-  }
-  return blob;
-}
 
 /**
  * Only Replicate's own file hosts (and inline data: URIs) are downloaded, the
@@ -168,30 +149,30 @@ export async function saveOutput(
   }
 }
 
-/** Saves every FileOutput inside a raw model output (value, array or object). */
+/**
+ * Saves every FileOutput inside a raw model output (value, array or object),
+ * found by the same walk that lists them in the result.
+ */
 export async function saveOutputs(
   output: unknown,
   tool: string
 ): Promise<SavedFile[]> {
   if (!CONFIG.outputDir) return [];
-  const files: FileOutput[] = [];
-  const walk = (value: unknown, depth: number) => {
-    if (depth > 8) return;
-    if (isFileOutput(value)) files.push(value);
-    else if (Array.isArray(value)) value.forEach((v) => walk(v, depth + 1));
-    else if (value && typeof value === "object") {
-      Object.values(value).forEach((v) => walk(v, depth + 1));
-    }
-  };
-  walk(output, 0);
-  const saved = await Promise.all(files.map((f) => saveOutput(f, tool)));
+  const files = findOutputFiles(output).filter((f) => isFileOutput(f.source));
+  const saved = await Promise.all(
+    files.map(async (f) => {
+      const result = await saveOutput(f.source, tool);
+      return result && f.path !== "output" ? { ...result, output: f.path } : result;
+    })
+  );
   return saved.filter((s): s is SavedFile => s !== undefined);
 }
 
 function describe(saved: SavedFile): string {
+  const from = saved.output ? ` (${saved.output})` : "";
   return saved.path
-    ? `Saved to: ${saved.path}`
-    : `Not saved to REPLICATE_OUTPUT_DIR: ${saved.error}. Download it from the URL, which expires about an hour after generation.`;
+    ? `Saved to: ${saved.path}${from}`
+    : `Not saved to REPLICATE_OUTPUT_DIR${from}: ${saved.error}. Download it from the URL, which expires about an hour after generation.`;
 }
 
 /** Zero or one text content item describing what was saved; spread it into `content`. */
