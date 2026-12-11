@@ -214,7 +214,8 @@ const runReplicateModelShape = {
   input: z
     .record(z.string(), z.unknown())
     .describe(
-      "Model input parameters. Call get_model_schema first if you don't know the shape."
+      "Model input parameters. Call get_model_schema first if you don't know the shape. " +
+        "A file input takes an https:// or data: URL, or file://<path> for a local file inside REPLICATE_INPUT_DIR (only when the server sets it)."
     ),
   prefer_wait: z
     .number()
@@ -315,7 +316,9 @@ const runModelShape = {
   input: z
     .record(z.string(), z.unknown())
     .optional()
-    .describe("Input payload for the selected model"),
+    .describe(
+      "Input payload for the selected model. A file input takes an https:// or data: URL, or file://<path> for a local file inside REPLICATE_INPUT_DIR (only when the server sets it)."
+    ),
 };
 export const runModelSchema = z.object(runModelShape);
 export type RunModelParams = z.infer<typeof runModelSchema>;

@@ -25,6 +25,15 @@ export function resolveOutputDir(raw: string | undefined): string | undefined {
   return resolve(expanded);
 }
 
+// Per-file size limit for local input files (REPLICATE_INPUT_MAX_MB, in MiB).
+// Default 25; capped at 100, the replicate client's upload limit. A missing,
+// non-numeric or non-positive value falls back to the default.
+export function resolveInputMaxBytes(raw: string | undefined): number {
+  const mib = Number(raw?.trim() || NaN);
+  const value = Number.isFinite(mib) && mib > 0 ? Math.min(mib, 100) : 25;
+  return Math.floor(value * 1024 * 1024);
+}
+
 export const CONFIG = {
   serverName: "replicate-flux-mcp",
   serverTitle: "Replicate Flux MCP",
@@ -40,4 +49,7 @@ export const CONFIG = {
     .map((s) => s.trim())
     .filter(Boolean),
   outputDir: resolveOutputDir(process.env.REPLICATE_OUTPUT_DIR),
+  // Sandbox for local input files (`file://` values). Unset or empty = off.
+  inputDir: resolveOutputDir(process.env.REPLICATE_INPUT_DIR),
+  inputMaxBytes: resolveInputMaxBytes(process.env.REPLICATE_INPUT_MAX_MB),
 };

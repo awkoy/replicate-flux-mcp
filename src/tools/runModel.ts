@@ -9,6 +9,7 @@ import type {
 import { assertAllowedModelId } from "../utils/model.js";
 import { FileOutput } from "replicate";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
+import { prepareInput } from "../utils/localFiles.js";
 
 function isFileOutput(value: unknown): value is FileOutput {
   return (
@@ -92,7 +93,7 @@ export const registerRunModelTool = async (
     const modelId = input.model_id;
     const output = await replicate.run(modelId, {
       signal: ctx.mcpReq.signal,
-      input: input.input ?? {},
+      input: await prepareInput(input.input ?? {}),
     });
     const { urls, text } = normalizeOutput(output);
     const saved = await saveOutputs(output, "run_model");

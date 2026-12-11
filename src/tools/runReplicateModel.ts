@@ -9,6 +9,7 @@ import type { FileOutput } from "replicate";
 import { CONFIG } from "../config/index.js";
 import { RunReplicateModelParams } from "../types/index.js";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
+import { prepareInput } from "../utils/localFiles.js";
 
 const isFileOutput = (x: unknown): x is FileOutput =>
   typeof x === "object" &&
@@ -55,7 +56,7 @@ export const registerRunReplicateModelTool = async (
 
     const output = await replicate.run(args.model as `${string}/${string}`, {
       signal: ctx.mcpReq.signal,
-      input: args.input,
+      input: await prepareInput(args.input),
       wait: { mode: "block", timeout: args.prefer_wait },
     });
 

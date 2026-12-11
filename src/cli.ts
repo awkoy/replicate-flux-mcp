@@ -54,6 +54,10 @@ Environment:
                              (default black-forest-labs/flux-kontext-pro)
   REPLICATE_OUTPUT_DIR       also save generated files to this directory;
                              unset = off (Replicate URLs expire after an hour)
+  REPLICATE_INPUT_DIR        let model inputs send local files from this directory
+                             as file://<path>; unset = off (files go to Replicate)
+  REPLICATE_INPUT_MAX_MB     per-file size limit for local input files
+                             (default 25, at most 100)
 
 Docs:
   README     ${CONFIG.serverUrl}#readme

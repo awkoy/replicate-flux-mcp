@@ -48,6 +48,12 @@ export function toToolError(error: unknown): ToolError {
     };
   }
 
+  // Errors raised by our own checks (e.g. LocalFileError) carry their own hint.
+  const ownFix = (error as { fix?: unknown } | null)?.fix;
+  if (error instanceof Error && typeof ownFix === "string") {
+    return { message: error.message, fix: ownFix };
+  }
+
   const message = error instanceof Error ? error.message : String(error);
   const status = httpStatusOf(error);
   if (status === undefined) return { message };

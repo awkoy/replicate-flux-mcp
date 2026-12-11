@@ -7,6 +7,7 @@ import type {
 import { mimeFor } from "../utils/image.js";
 import { resolveEditModelId } from "../utils/editModels.js";
 import type { EditImageParams } from "../types/newTools.js";
+import { prepareInput } from "../utils/localFiles.js";
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj =>
@@ -178,9 +179,10 @@ export const registerEditImageTool = async (
       );
     }
 
+    const image = await prepareInput(input.image);
     const predictionInput: Obj = {
       prompt: input.prompt,
-      [imageField]: isArray(properties[imageField]) ? [input.image] : input.image,
+      [imageField]: isArray(properties[imageField]) ? [image] : image,
     };
     const ignored: string[] = [];
     for (const field of OPTION_FIELDS) {
