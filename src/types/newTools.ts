@@ -82,12 +82,12 @@ const editImageShape = {
     ),
   image: z
     .string()
-    .regex(/^(https:\/\/|data:image\/|file:\/\/)/, {
+    .regex(/^(https:\/\/|data:image\/|file:\/\/\S+$)/, {
       message:
         "image must be an https:// URL, a data:image/... URL or a file:// path",
     })
     .describe(
-      "Image to edit: a public https URL (e.g. a previous generate_image result), a data:image/...;base64 URL, or file://<path> for a local file inside REPLICATE_INPUT_DIR (only when the server sets it)"
+      "Image to edit: a public https URL (e.g. a previous generate_image result), a data:image/...;base64 URL, or file://<path> (spaces as %20) for a local file inside REPLICATE_INPUT_DIR (rejected when the server does not set it)"
     ),
   model_id: z
     .string()

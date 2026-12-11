@@ -93,7 +93,7 @@ export const registerRunModelTool = async (
     const modelId = input.model_id;
     const output = await replicate.run(modelId, {
       signal: ctx.mcpReq.signal,
-      input: await prepareInput(input.input ?? {}),
+      input: await prepareInput(input.input ?? {}, ctx.mcpReq.signal),
     });
     const { urls, text } = normalizeOutput(output);
     const saved = await saveOutputs(output, "run_model");

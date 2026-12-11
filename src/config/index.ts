@@ -1,6 +1,8 @@
 import { createRequire } from "node:module";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
+import { inputDirProblem } from "../utils/inputDir.js";
 
 // The version comes from package.json, so the MCP handshake and --version
 // always report the published version instead of a hand-kept constant.
@@ -34,6 +36,32 @@ export function resolveInputMaxBytes(raw: string | undefined): number {
   return Math.floor(value * 1024 * 1024);
 }
 
+// Sandbox for local input files (`file://` values). Unset or empty = off.
+// It must be absolute (or ~/...): a relative path would depend on the
+// server's working directory, which desktop clients often set to / or $HOME.
+// Too-broad directories (/, home or an ancestor of it) are refused at
+// startup by startServer through `inputDirError`.
+export function resolveInputDir(
+  raw: string | undefined
+): { dir?: string; error?: string } {
+  const value = raw?.trim();
+  if (!value) return {};
+  if (value !== "~" && !value.startsWith("~/") && !isAbsolute(value)) {
+    return { error: `REPLICATE_INPUT_DIR must be an absolute path (or start with ~/), got "${value}".` };
+  }
+  const dir = resolveOutputDir(value)!;
+  let real = dir;
+  try {
+    real = realpathSync(dir);
+  } catch {
+    // Missing directory: reported when a file is first requested.
+  }
+  const error = inputDirProblem(dir) ?? inputDirProblem(real);
+  return error ? { error } : { dir };
+}
+
+const inputDir = resolveInputDir(process.env.REPLICATE_INPUT_DIR);
+
 export const CONFIG = {
   serverName: "replicate-flux-mcp",
   serverTitle: "Replicate Flux MCP",
@@ -49,7 +77,8 @@ export const CONFIG = {
     .map((s) => s.trim())
     .filter(Boolean),
   outputDir: resolveOutputDir(process.env.REPLICATE_OUTPUT_DIR),
-  // Sandbox for local input files (`file://` values). Unset or empty = off.
-  inputDir: resolveOutputDir(process.env.REPLICATE_INPUT_DIR),
+  // Sandbox for local input files (`file://` values); undefined = off.
+  inputDir: inputDir.dir,
+  inputDirError: inputDir.error,
   inputMaxBytes: resolveInputMaxBytes(process.env.REPLICATE_INPUT_MAX_MB),
 };

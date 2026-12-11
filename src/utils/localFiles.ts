@@ -1,34 +1,47 @@
 import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";
-import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG } from "../config/index.js";
+import { replicate } from "../services/replicate.js";
+import { inputDirProblem, isInside } from "./inputDir.js";
 
 /**
  * Local input files.
  *
- * A model input value that is exactly a `file://` string names a file on the
- * machine running this server. It is read and replaced with a `File` (a Blob),
- * which the replicate client uploads to Replicate's file API in
- * `predictions.create` (and so in `run`) before the prediction starts; it
- * walks arrays and plain objects, so nested values work too.
+ * A model input value that is exactly a `file://` reference names a file on
+ * the machine running this server. It is read, uploaded to Replicate's file
+ * API, and replaced with the uploaded file's URL before the prediction starts.
  *
  * Why an explicit `file://` marker: model inputs are free text, and a prompt
  * such as "/imagine a cat" or "./notes" must never be mistaken for a path.
- * Only a whole value that starts with `file://` is treated as a file; every
- * other string (prompts, https:// and data: URLs) passes through untouched.
+ * Only a whole value of the form `file://<no whitespace>` is a reference;
+ * every other string (prompts, https:// and data: URLs, text that merely
+ * mentions file://) passes through untouched. Spaces in names are written
+ * %20, as in any file URL.
  *
  * This lets the language model send a local file to a third-party service, so
- * it is off unless REPLICATE_INPUT_DIR names a sandbox directory, and only
- * regular files inside that directory (after resolving symlinks and `..`)
- * can be read, up to REPLICATE_INPUT_MAX_MB each. File contents are never
- * logged or echoed.
+ * it is off unless REPLICATE_INPUT_DIR names a sandbox directory. Only regular,
+ * singly linked files inside it can be read: the path is checked lexically
+ * before the file system is touched (no `..`, UNC, drive letters), again after
+ * realpath (no symlinks out), and once more on the opened descriptor (no
+ * swapped directories). Sizes, file count and nesting depth are capped. File
+ * contents are never logged or echoed.
+ *
+ * Uploads use the client's files API directly rather than passing Blobs to
+ * `predictions.create`: on an upload error the client's default strategy
+ * falls back to inline data: URIs, which would put the file's bytes into
+ * `prediction.input` (returned by get_prediction / prediction_list).
  */
 
 export const FILE_MARKER = "file://";
 
 /** Hard ceiling: the replicate client's file upload limit is 100 MiB. */
 export const MAX_INPUT_BYTES_CEILING = 100 * 1024 * 1024;
+/** Local files per tool call. */
+export const MAX_FILES_PER_CALL = 16;
+/** Arrays/objects deeper than this are not scanned for references. */
+export const MAX_SCAN_DEPTH = 32;
 
 /** Error that carries a `Fix:` hint; toToolError passes `fix` through. */
 export class LocalFileError extends Error {
@@ -65,8 +78,11 @@ const MIME_BY_EXT: Record<string, string> = {
   ".zip": "application/zip",
 };
 
+const REF = /^file:\/\/\S+$/;
+
+/** A whole value `file://` + at least one character, no whitespace. */
 export const isLocalFileRef = (value: unknown): value is string =>
-  typeof value === "string" && value.startsWith(FILE_MARKER);
+  typeof value === "string" && REF.test(value);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== "object" || value === null) return false;
@@ -74,31 +90,34 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-const isInside = (root: string, target: string) => {
-  const rel = relative(root, target);
-  return rel !== "" && !rel.startsWith(".." + sep) && rel !== ".." && !isAbsolute(rel);
-};
+const usage = (root: string) =>
+  `Pass file://<path relative to ${root}> (spaces as %20) or file:///<absolute path inside it>.`;
 
-/** `file:///abs/path` (a standard file URL) or `file://rel/path` (relative to the input dir). */
-function pathFromRef(ref: string, root: string): string {
+/**
+ * The absolute path a reference names, checked lexically against the sandbox
+ * before anything touches the file system (a UNC path on Windows would open an
+ * SMB connection inside realpath).
+ */
+function pathFromRef(ref: string, roots: string[], fix: string): string {
   const rest = ref.slice(FILE_MARKER.length);
-  if (rest === "") {
-    throw new LocalFileError(
-      `"${ref}" names no file.`,
-      `Pass file://<path relative to ${root}> or file:///<absolute path inside it>.`
-    );
-  }
-  if (rest.startsWith("/")) {
-    try {
-      return fileURLToPath(ref);
-    } catch {
-      throw new LocalFileError(
-        `"${ref}" is not a valid file URL.`,
-        `Pass file://<path relative to ${root}> or file:///<absolute path inside it>.`
-      );
+  let path: string;
+  try {
+    if (rest.startsWith("/") && !rest.startsWith("//")) {
+      path = fileURLToPath(ref);
+    } else {
+      const rel = decodeURIComponent(rest);
+      if (rel.includes("\\") || rel.startsWith("/") || /^[A-Za-z]:/.test(rel) || rel.includes("\0")) {
+        throw new Error("not a plain relative path");
+      }
+      path = resolve(roots[0], rel);
     }
+  } catch {
+    throw new LocalFileError(`"${ref}" is not a valid file reference.`, usage(roots[0]));
   }
-  return resolve(root, rest);
+  if (path.startsWith("\\\\") || path.startsWith("//") || !roots.some((r) => isInside(r, path))) {
+    throw new LocalFileError(`"${ref}" is outside REPLICATE_INPUT_DIR.`, fix);
+  }
+  return path;
 }
 
 async function readLocalFile(ref: string, budget: { left: number }): Promise<File> {
@@ -106,7 +125,7 @@ async function readLocalFile(ref: string, budget: { left: number }): Promise<Fil
   if (!configured) {
     throw new LocalFileError(
       `Local files are disabled, so "${ref}" cannot be sent.`,
-      "Pass an https:// or data: URL instead. To allow local files, the user must set REPLICATE_INPUT_DIR to a directory in the MCP client's env block and restart the server; only files inside it can be sent."
+      "Pass an https:// or data: URL instead. To allow local files, the user must set REPLICATE_INPUT_DIR to a dedicated directory in the MCP client's env block and restart the server; only files inside it can be sent."
     );
   }
   const fix = `Put the file inside REPLICATE_INPUT_DIR (${configured}) and pass file://<path relative to it>, or pass an https:// URL.`;
@@ -120,90 +139,174 @@ async function readLocalFile(ref: string, budget: { left: number }): Promise<Fil
       "The user must create that directory or point REPLICATE_INPUT_DIR at an existing one, then restart the server."
     );
   }
+  const broad = inputDirProblem(root);
+  if (broad) throw new LocalFileError(broad, "The user must point REPLICATE_INPUT_DIR at a dedicated folder and restart the server.");
 
-  const requested = pathFromRef(ref, root);
+  const requested = pathFromRef(ref, [root, configured], fix);
+  const outside = () => new LocalFileError(`"${ref}" is outside REPLICATE_INPUT_DIR.`, fix);
+  const notRegular = () => new LocalFileError(`"${ref}" is not a regular file.`, fix);
+
   let real: string;
   try {
     real = await realpath(requested);
   } catch {
-    // Do not reveal whether a path outside the sandbox exists.
-    if (!isInside(root, resolve(requested))) {
-      throw new LocalFileError(`"${ref}" is outside REPLICATE_INPUT_DIR.`, fix);
-    }
     throw new LocalFileError(`"${ref}" does not exist.`, fix);
   }
-  // realpath resolves `..` and every symlink, so this also refuses links that
-  // point out of the sandbox.
-  if (!isInside(root, real)) {
-    throw new LocalFileError(`"${ref}" is outside REPLICATE_INPUT_DIR.`, fix);
-  }
+  // realpath resolves `..` and every symlink: this refuses links out of the sandbox.
+  if (!isInside(root, real)) throw outside();
 
-  const limit = CONFIG.inputMaxBytes;
-  const tooBig = (size: number) =>
+  const limit = Math.min(CONFIG.inputMaxBytes, budget.left);
+  const tooBig = (size: number | string) =>
     new LocalFileError(
-      `"${ref}" is ${size} bytes; the limit is ${limit} bytes per file and ${MAX_INPUT_BYTES_CEILING} bytes per call.`,
+      `"${ref}" is ${size} bytes; the limit is ${CONFIG.inputMaxBytes} bytes per file and ${MAX_INPUT_BYTES_CEILING} bytes per call.`,
       "Send a smaller file, or host it and pass an https:// URL. The user can raise REPLICATE_INPUT_MAX_MB (at most 100)."
     );
 
   // stat before open: opening a FIFO or device could block or have side effects.
   const pre = await stat(real);
-  if (!pre.isFile()) {
-    throw new LocalFileError(`"${ref}" is not a regular file.`, fix);
-  }
-  if (pre.size > limit || pre.size > budget.left) throw tooBig(pre.size);
+  if (!pre.isFile()) throw notRegular();
+  if (pre.size > limit) throw tooBig(pre.size);
 
   const flags =
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
   const handle = await open(real, flags);
-  let bytes: Buffer;
+  let bytes: Uint8Array<ArrayBuffer>;
   try {
-    // Check the opened file itself, in case the path was swapped after stat.
     const st = await handle.stat();
-    if (!st.isFile()) {
-      throw new LocalFileError(`"${ref}" is not a regular file.`, fix);
+    if (!st.isFile()) throw notRegular();
+    // A hard link is invisible to realpath and may point at a file outside.
+    if (st.nlink > 1) {
+      throw new LocalFileError(
+        `"${ref}" has more than one hard link, so it may be a file from outside REPLICATE_INPUT_DIR.`,
+        `Copy the file into REPLICATE_INPUT_DIR instead of hard-linking it. ${fix}`
+      );
     }
-    if (st.size > limit || st.size > budget.left) throw tooBig(st.size);
-    bytes = await handle.readFile();
+    // O_NOFOLLOW guards only the last component: a directory in the middle of
+    // the path could have been swapped for a symlink between the checks and
+    // open(). Resolve the path again and require the very same file.
+    let again: string;
+    try {
+      again = await realpath(requested);
+    } catch {
+      throw outside();
+    }
+    if (!isInside(root, again)) throw outside();
+    const now = await stat(again);
+    if (now.dev !== st.dev || now.ino !== st.ino) throw outside();
+    if (st.size > limit) throw tooBig(st.size);
+
+    // Read at most size + 1 bytes: a file that grew after fstat is refused
+    // instead of being read to EOF.
+    const buf = new Uint8Array(st.size + 1);
+    let n = 0;
+    while (n < buf.length) {
+      const { bytesRead } = await handle.read(buf, n, buf.length - n, n);
+      if (bytesRead === 0) break;
+      n += bytesRead;
+    }
+    if (n > st.size) throw tooBig(`more than ${st.size} (it changed while reading)`);
+    bytes = buf.subarray(0, n);
   } finally {
     await handle.close();
   }
-  if (bytes.length > limit || bytes.length > budget.left) throw tooBig(bytes.length);
   budget.left -= bytes.length;
 
-  const type = MIME_BY_EXT[extname(real).toLowerCase()] ?? "application/octet-stream";
-  return new File([new Uint8Array(bytes)], basename(real), { type });
+  // Name it after the reference (a link inside the sandbox keeps its own name).
+  const type = MIME_BY_EXT[extname(requested).toLowerCase()] ?? "application/octet-stream";
+  return new File([bytes], basename(requested), { type });
 }
 
+/** The input's `file://` references, read from disk; nothing is uploaded yet. */
+export type LoadedInput<T> = { value: T; files: number };
+
 /**
- * Returns `input` with every `file://` value (at any depth in arrays and plain
- * objects) replaced by a `File` the replicate client uploads itself. Values
- * without the marker, including the whole input when there are none, are
- * returned unchanged. Throws LocalFileError (with a `fix`) when local files
- * are disabled or a path is not allowed.
+ * Reads every `file://` reference in `input` (at any depth up to
+ * MAX_SCAN_DEPTH in arrays and plain objects) into a `File`. Makes no network
+ * calls, so tools can refuse a bad reference before contacting Replicate.
+ * Values without references, including the whole input when there are none,
+ * are returned unchanged (same object). Throws LocalFileError with a `fix`.
  */
-export async function prepareInput<T>(input: T): Promise<T> {
+export async function loadLocalFiles<T>(input: T): Promise<LoadedInput<T>> {
   const budget = { left: MAX_INPUT_BYTES_CEILING };
-  const walk = async (value: unknown): Promise<unknown> => {
-    if (isLocalFileRef(value)) return readLocalFile(value, budget);
+  let files = 0;
+  const walk = async (value: unknown, depth: number): Promise<unknown> => {
+    if (isLocalFileRef(value)) {
+      files += 1;
+      if (files > MAX_FILES_PER_CALL) {
+        throw new LocalFileError(
+          `Too many local files in one call (more than ${MAX_FILES_PER_CALL}).`,
+          `Send at most ${MAX_FILES_PER_CALL} file:// values per call.`
+        );
+      }
+      return readLocalFile(value, budget);
+    }
+    if (depth >= MAX_SCAN_DEPTH) return value;
     if (Array.isArray(value)) {
+      let changed = false;
       const out: unknown[] = [];
-      for (const item of value) out.push(await walk(item));
-      return out;
+      for (const item of value) {
+        const next = await walk(item, depth + 1);
+        changed ||= next !== item;
+        out.push(next);
+      }
+      return changed ? out : value;
     }
     if (isPlainObject(value)) {
-      const out: Record<string, unknown> = {};
-      for (const [key, item] of Object.entries(value)) out[key] = await walk(item);
-      return out;
+      let changed = false;
+      const entries: [string, unknown][] = [];
+      for (const [key, item] of Object.entries(value)) {
+        const next = await walk(item, depth + 1);
+        changed ||= next !== item;
+        entries.push([key, next]);
+      }
+      // fromEntries defines own properties, so a "__proto__" key stays a key.
+      return changed ? Object.fromEntries(entries) : value;
     }
     return value;
   };
-  if (!containsLocalFileRef(input)) return input;
-  return (await walk(input)) as T;
+  const value = (await walk(input, 0)) as T;
+  return { value, files };
 }
 
-function containsLocalFileRef(value: unknown): boolean {
-  if (isLocalFileRef(value)) return true;
-  if (Array.isArray(value)) return value.some(containsLocalFileRef);
-  if (isPlainObject(value)) return Object.values(value).some(containsLocalFileRef);
-  return false;
+/**
+ * Uploads the Files from loadLocalFiles with Replicate's files API (no data:
+ * URI fallback) and puts each upload's URL in its place.
+ */
+export async function uploadLocalFiles<T>(
+  loaded: LoadedInput<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  if (loaded.files === 0) return loaded.value;
+  const walk = async (value: unknown, depth = 0): Promise<unknown> => {
+    if (value instanceof File) {
+      const uploaded = (await replicate.files.create(value, {}, { signal })) as {
+        urls?: { get?: unknown };
+      };
+      const url = uploaded?.urls?.get;
+      if (typeof url !== "string") {
+        throw new Error(`Replicate accepted ${value.name} but returned no file URL.`);
+      }
+      return url;
+    }
+    if (depth >= MAX_SCAN_DEPTH) return value;
+    if (Array.isArray(value)) {
+      const out: unknown[] = [];
+      for (const item of value) out.push(await walk(item, depth + 1));
+      return out;
+    }
+    if (isPlainObject(value)) {
+      const entries: [string, unknown][] = [];
+      for (const [key, item] of Object.entries(value)) {
+        entries.push([key, await walk(item, depth + 1)]);
+      }
+      return Object.fromEntries(entries);
+    }
+    return value;
+  };
+  return (await walk(loaded.value)) as T;
+}
+
+/** loadLocalFiles + uploadLocalFiles: the input with references replaced by Replicate file URLs. */
+export async function prepareInput<T>(input: T, signal?: AbortSignal): Promise<T> {
+  return uploadLocalFiles(await loadLocalFiles(input), signal);
 }

@@ -56,7 +56,7 @@ export const registerRunReplicateModelTool = async (
 
     const output = await replicate.run(args.model as `${string}/${string}`, {
       signal: ctx.mcpReq.signal,
-      input: await prepareInput(args.input),
+      input: await prepareInput(args.input, ctx.mcpReq.signal),
       wait: { mode: "block", timeout: args.prefer_wait },
     });
 
