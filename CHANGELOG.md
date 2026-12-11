@@ -23,8 +23,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cache hints** for 2026-07-28 clients: the tool, prompt and resource-template lists may be cached for five minutes.
 - **`--version` and `--help`**, which work without a token; any other argument exits with code 2.
 - Optional prompt arguments now carry their descriptions.
+- **`search_models`** tool: model discovery through Replicate's search API (beta).
+- **`cancel_prediction`** tool: cancel a running prediction.
+- **`edit_image`** tool: instruction-based image editing (Flux Kontext / FLUX.2) that maps the image onto each model's own input field; new `REPLICATE_EDIT_MODEL_ID` env var.
+- **`REPLICATE_OUTPUT_DIR`** (optional): generated images, SVGs and model file outputs are also saved locally, because Replicate URLs expire after an hour. Results include the saved path (and `saved_path` in structured output). Off by default; a failed save does not fail the call.
+- **More image models** in the built-in list: flux-3.1-image, flux-3-image, flux-2-max, flux-2-pro, flux-2-flex, flux-2-dev, flux-2-klein-4b, flux-2-klein-9b, flux-1.1-pro-ultra, flux-krea-dev, flux-kontext-max. The default is still flux-schnell.
+- Image tools send each model only the parameters its Replicate input schema declares and drop values outside its allowed range. The schema is fetched once per model and cached; flux-schnell requests are unchanged.
 - Vitest test suite (`npm test`), GitHub Actions CI on Node 22 and 24 with a Docker build, and Dependabot for npm, actions and the base image.
 - `docker-compose.yml`, `glama.json`.
+
+### Fixed
+
+- `generate_image`, `generate_multiple_images`, `generate_image_variants` and `generate_svg` put a `URL` object instead of a string into structured output, which fails output validation with real Replicate file outputs; they also broke on models that return a single file.
+- `create_prediction` honours client cancellation (polling stops and the Replicate prediction is cancelled) and, when polling times out, returns the prediction id, its status and a `get_prediction` hint instead of "Processing timed out".
+- `create_prediction` reports failed, canceled and aborted predictions as tool errors.
+- `prediction_list` reports how many predictions it returned and whether more exist; the "page 1 of N" text was wrong.
+- The `images://` resource lists images from every supported image model and reports the real MIME type instead of always `image/png`; `svglist://` lists every supported SVG model, skips failed predictions and reports `image/svg+xml`.
+- Image MIME type and `format` follow the file the model returned.
+- Tool descriptions name the configurable default model instead of always Flux Schnell.
 
 ## [0.4.1] and earlier
 

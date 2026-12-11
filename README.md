@@ -160,9 +160,12 @@ Replace the env values as needed. If you omit `REPLICATE_IMAGE_MODEL_ID` / `REPL
 
 Curated tools validate model overrides against built-in allowlists:
 
-- **Image generation**: `black-forest-labs/flux-schnell`, `google/imagen-4`, `black-forest-labs/flux-kontext-pro`, `ideogram-ai/ideogram-v3-turbo`, `black-forest-labs/flux-1.1-pro`, `black-forest-labs/flux-dev`
+- **Image generation**: `black-forest-labs/flux-schnell` (default), `black-forest-labs/flux-dev`, `black-forest-labs/flux-1.1-pro`, `black-forest-labs/flux-1.1-pro-ultra`, `black-forest-labs/flux-krea-dev`, `black-forest-labs/flux-kontext-pro`, `black-forest-labs/flux-kontext-max`, `black-forest-labs/flux-2-dev`, `black-forest-labs/flux-2-pro`, `black-forest-labs/flux-2-flex`, `black-forest-labs/flux-2-max`, `black-forest-labs/flux-2-klein-4b`, `black-forest-labs/flux-2-klein-9b`, `black-forest-labs/flux-3-image`, `black-forest-labs/flux-3.1-image`, `google/imagen-4`, `ideogram-ai/ideogram-v3-turbo`
+- **Image editing (`edit_image`)**: `black-forest-labs/flux-kontext-pro` (default), `black-forest-labs/flux-kontext-max`, `black-forest-labs/flux-2-pro`, `black-forest-labs/flux-2-flex`
 - **SVG generation**: `recraft-ai/recraft-v3-svg`
 - **Legacy `run_model` extras**: `minimax/video-01`, `luma/reframe-video`, `topazlabs/video-upscale`, `topazlabs/image-upscale`, `szcho/codeformer`, `tencentarc/gfpgan`
+
+The image tools' parameters follow `flux-schnell`. For any other model the server reads that model's input schema from Replicate (one extra metadata request per model per server process) and sends only the parameters the model declares.
 
 ## 🌟 Features
 
@@ -281,7 +284,7 @@ Gets detailed information about a specific prediction.
 
 #### `run_model`
 
-Runs a whitelisted Replicate model with a raw input payload (useful for video or restoration models).
+Runs a model from the built-in, fixed list with a raw input payload (useful for video or restoration models). It ignores `REPLICATE_MODEL_ALLOWLIST`; use `run_replicate_model` for any other model.
 
 ```typescript
 {
@@ -312,6 +315,48 @@ Fetches the OpenAPI input schema and description for a Replicate model so you ca
 ```typescript
 {
   model: string;  // Required: Replicate model reference in 'owner/name' form
+}
+```
+
+#### `create_prediction`
+
+Creates a prediction with the image model and polls for about 50 seconds. If it is still running, the result carries the prediction id — follow up with `get_prediction`. Cancelling the request cancels the prediction on Replicate. Takes the same parameters as `generate_image` (without `support_image_mcp_response_type`).
+
+#### `cancel_prediction`
+
+Cancels a running prediction and reports its resulting status.
+
+```typescript
+{
+  predictionId: string;  // Required: ID of the prediction to cancel
+}
+```
+
+#### `search_models`
+
+Searches public Replicate models by task (for example "remove background") through Replicate's search API (beta). Returns `owner/name` references to use with `get_model_schema` / `run_replicate_model`.
+
+```typescript
+{
+  query: string;   // Required: What to search for
+  limit?: number;  // Optional: Number of results (1-50, default 20)
+}
+```
+
+#### `edit_image`
+
+Edits an existing image with a text instruction. The image is passed to whichever image input the chosen model's schema declares; options the model does not accept are skipped and reported in the result.
+
+```typescript
+{
+  prompt: string;             // Required: Edit instruction
+  image: string;              // Required: https:// URL or data:image/ URL of the source image
+  model_id?: string;          // Optional: Editing model (allowlist only)
+  aspect_ratio?: string;      // Optional
+  output_format?: "webp" | "jpg" | "png";  // Optional
+  seed?: number;              // Optional
+  safety_tolerance?: number;  // Optional: 0-6
+  support_image_mcp_response_type?: boolean;  // Optional: Return the image inline (default true)
 }
 ```
 
@@ -347,10 +392,13 @@ Every `generate_*` tool returns both human-readable `content` (text + image bloc
 
 | Tool | `structuredContent` shape |
 | --- | --- |
-| `generate_image` | `{ url, prompt, format, aspect_ratio, seed? }` |
-| `generate_svg` | `{ url, prompt, size, style, svg? }` |
-| `generate_multiple_images` | `{ images: [{ url, prompt }], format, aspect_ratio }` |
-| `generate_image_variants` | `{ base_prompt, variation_mode, variants: [{ variant_index, url, prompt_used, seed? }], format, aspect_ratio }` |
+| `generate_image` | `{ url, prompt, format, aspect_ratio, seed?, saved_path? }` |
+| `generate_svg` | `{ url, prompt, size, style, svg?, saved_path? }` |
+| `generate_multiple_images` | `{ images: [{ url, prompt, saved_path? }], format, aspect_ratio }` |
+| `generate_image_variants` | `{ base_prompt, variation_mode, variants: [{ variant_index, url, prompt_used, seed?, saved_path? }], format, aspect_ratio }` |
+| `edit_image` | `{ url, prompt, model, image_field, format?, aspect_ratio?, seed?, ignored_options? }` |
+| `search_models` | `{ query, models: [{ model, description?, run_count?, tags?, url? }], collections }` |
+| `cancel_prediction` | `{ id, status, model? }` |
 
 Clients that understand MCP structured output can consume URLs and metadata directly without parsing prose.
 
@@ -362,6 +410,8 @@ Clients that understand MCP structured output can consume URLs and metadata dire
 | `REPLICATE_IMAGE_MODEL_ID` | no | Overrides the default curated image model used by `generate_image`, `generate_multiple_images`, `generate_image_variants`, and `create_prediction`. The value must be in the built-in image allowlist. |
 | `REPLICATE_SVG_MODEL_ID` | no | Overrides the default SVG model used by `generate_svg`. The value must be in the built-in SVG allowlist. |
 | `REPLICATE_MODEL_ALLOWLIST` | no | Comma-separated `owner/name` entries that gate `run_replicate_model`. **Unset** = any model allowed. **Set-but-empty** = deny all (fail-closed). Evaluated once at process start, so set it in your MCP client's `env` block (not via a dotenv loaded later). |
+| `REPLICATE_EDIT_MODEL_ID` | no | Default model for `edit_image` (default `black-forest-labs/flux-kontext-pro`). |
+| `REPLICATE_OUTPUT_DIR` | no | Directory where every generated file is also saved. Replicate output URLs expire after one hour, so set this to keep results. Files are named `<timestamp>-<tool>-<id>.<ext>`, are never overwritten, and the tool result shows the saved path. A failed save does not fail the generation. **Unset** = off. With Docker the path is inside the container, so mount a volume: `docker run -e REPLICATE_OUTPUT_DIR=/data/outputs -v "$PWD/outputs:/data/outputs" ...`. |
 
 ## 💻 Development
 
