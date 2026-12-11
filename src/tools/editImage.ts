@@ -7,6 +7,7 @@ import type {
 import { mimeFor } from "../utils/image.js";
 import { resolveEditModelId } from "../utils/editModels.js";
 import type { EditImageParams } from "../types/newTools.js";
+import { loadLocalFiles, uploadLocalFiles } from "../utils/localFiles.js";
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj =>
@@ -161,6 +162,7 @@ export const registerEditImageTool = async (
 ): Promise<CallToolResult> => {
   const signal = ctx.mcpReq.signal;
   try {
+    const localImage = await loadLocalFiles(input.image); // before any network call
     const modelId = resolveEditModelId(input.model_id);
     const { properties, components } = await loadModelInputs(modelId, signal);
 
@@ -178,9 +180,10 @@ export const registerEditImageTool = async (
       );
     }
 
+    const image = await uploadLocalFiles(localImage, signal);
     const predictionInput: Obj = {
       prompt: input.prompt,
-      [imageField]: isArray(properties[imageField]) ? [input.image] : input.image,
+      [imageField]: isArray(properties[imageField]) ? [image] : image,
     };
     const ignored: string[] = [];
     for (const field of OPTION_FIELDS) {

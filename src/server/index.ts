@@ -36,7 +36,8 @@ export function createServer(): McpServer {
         "Every generation is billed to the user's Replicate account: do not " +
         "repeat a call just to retry, check prediction_list first. " +
         "Replicate output URLs expire after an hour; a `Saved to:` line " +
-        "means the file was also saved locally (REPLICATE_OUTPUT_DIR).",
+        "means the file was also saved locally (REPLICATE_OUTPUT_DIR). " +
+        "An input value that is exactly file://<path> sends a local file, only if REPLICATE_INPUT_DIR is set.",
       // Cache hints for 2026-07-28 clients (SEP-2549). The tool, prompt and
       // template lists only change with the process's environment, so a
       // client may keep them for five minutes; `private` because they depend
@@ -59,6 +60,7 @@ export function createServer(): McpServer {
 }
 
 export function startServer() {
+  if (CONFIG.inputDirError) throw new Error(CONFIG.inputDirError);
   const handle = serveStdio(() => {
     try {
       return createServer();

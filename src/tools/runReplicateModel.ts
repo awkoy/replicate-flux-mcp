@@ -9,6 +9,7 @@ import { RunReplicateModelParams } from "../types/index.js";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
 import { resolveModelRef } from "../utils/modelRef.js";
 import { outputToContent } from "../utils/outputContent.js";
+import { prepareInput } from "../utils/localFiles.js";
 
 export const registerRunReplicateModelTool = async (
   args: RunReplicateModelParams,
@@ -40,7 +41,7 @@ export const registerRunReplicateModelTool = async (
 
     const output = await replicate.run(resolved.ref, {
       signal: ctx.mcpReq.signal,
-      input: args.input,
+      input: await prepareInput(args.input, ctx.mcpReq.signal),
       wait: { mode: "block", timeout: args.prefer_wait },
     });
 

@@ -9,6 +9,7 @@ import type {
 import { assertAllowedModelId } from "../utils/model.js";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
 import { outputToText } from "../utils/outputContent.js";
+import { prepareInput } from "../utils/localFiles.js";
 
 export const registerRunModelTool = async (
   input: RunModelParams,
@@ -19,7 +20,7 @@ export const registerRunModelTool = async (
     const modelId = input.model_id;
     const output = await replicate.run(modelId, {
       signal: ctx.mcpReq.signal,
-      input: input.input ?? {},
+      input: await prepareInput(input.input ?? {}, ctx.mcpReq.signal),
     });
     // Saving first lets the text use the Content-Type of files it read.
     const saved = await saveOutputs(output, "run_model");
