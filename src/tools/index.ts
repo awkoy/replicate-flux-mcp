@@ -46,7 +46,7 @@ export const registerAllTools = (server: McpServer) => {
     {
       title: "Generate Image",
       description:
-        "Generate an image from a text prompt using Flux Schnell model",
+        "Generate an image from a text prompt on Replicate. Uses the server's default image model (black-forest-labs/flux-schnell unless REPLICATE_IMAGE_MODEL_ID is set); pass model_id to use another allowlisted image model.",
       inputSchema: imageGenerationSchema,
       outputSchema: imageGenerationOutputSchema,
       annotations: externalWriteAnnotations,
@@ -58,7 +58,7 @@ export const registerAllTools = (server: McpServer) => {
     {
       title: "Generate Multiple Images",
       description:
-        "Generate multiple images from an array of prompts using Flux Schnell model",
+        "Generate multiple images from an array of prompts on Replicate, one image per prompt. Uses the server's default image model (black-forest-labs/flux-schnell unless REPLICATE_IMAGE_MODEL_ID is set); pass model_id to use another allowlisted image model.",
       inputSchema: multiImageGenerationSchema,
       outputSchema: multiImageGenerationOutputSchema,
       annotations: externalWriteAnnotations,
@@ -70,7 +70,7 @@ export const registerAllTools = (server: McpServer) => {
     {
       title: "Generate Image Variants",
       description:
-        "Generate multiple variants of the same image from a single prompt",
+        "Generate multiple variants of the same image from a single prompt on Replicate. Uses the server's default image model unless model_id names another allowlisted image model.",
       inputSchema: imageVariantsGenerationSchema,
       outputSchema: imageVariantsGenerationOutputSchema,
       annotations: externalWriteAnnotations,
@@ -81,7 +81,8 @@ export const registerAllTools = (server: McpServer) => {
     "generate_svg",
     {
       title: "Generate SVG",
-      description: "Generate an SVG from a text prompt using Recraft model",
+      description:
+        "Generate an SVG from a text prompt on Replicate with the server's SVG model (recraft-ai/recraft-v3-svg unless REPLICATE_SVG_MODEL_ID is set)",
       inputSchema: svgGenerationSchema,
       outputSchema: svgGenerationOutputSchema,
       annotations: externalWriteAnnotations,
@@ -103,7 +104,7 @@ export const registerAllTools = (server: McpServer) => {
     {
       title: "Create Prediction",
       description:
-        "Create a prediction on Replicate and poll for its completion",
+        "Create an image prediction on Replicate (default image model, or model_id) and poll for up to about 50 seconds. If it has not finished by then, returns the prediction id and status; call get_prediction with that id to follow it up.",
       inputSchema: createPredictionSchema,
       annotations: externalWriteAnnotations,
     },
@@ -113,7 +114,8 @@ export const registerAllTools = (server: McpServer) => {
     "prediction_list",
     {
       title: "List Predictions",
-      description: "Get a list of recent predictions from Replicate",
+      description:
+        "List the most recent predictions on this Replicate account (up to limit), newest first, and say whether more exist",
       inputSchema: predictionListSchema,
       annotations: {
         readOnlyHint: true,
