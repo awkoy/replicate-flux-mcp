@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`Fix:` hints on tool errors.** Replicate HTTP errors (401/403 token, 402 billing, 404 not found, 422 invalid input, 429 rate limit, 5xx) and model-allowlist refusals end with a line that says how to correct the call. A 5xx hint warns that a prediction may already have been created and billed.
+- **`Fix:` hints on tool errors.** Replicate HTTP errors (401/403 token, 402 billing, 404 not found, 422 invalid input, 429 rate limit, 5xx) and `model_id` values outside the built-in model lists end with a line that says how to correct the call. A 5xx hint warns that a prediction may already have been created and billed.
 - **Cancellation.** A cancelled tool call aborts the pending Replicate request.
 - **Cache hints** for 2026-07-28 clients: the tool, prompt and resource-template lists may be cached for five minutes.
 - **`--version` and `--help`**, which work without a token; any other argument exits with code 2.
@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`search_models`** tool: model discovery through Replicate's search API (beta).
 - **`cancel_prediction`** tool: cancel a running prediction.
 - **`edit_image`** tool: instruction-based image editing (Flux Kontext / FLUX.2) that maps the image onto each model's own input field; new `REPLICATE_EDIT_MODEL_ID` env var.
-- **`REPLICATE_OUTPUT_DIR`** (optional): generated images, SVGs and model file outputs are also saved locally, because Replicate URLs expire after an hour. Results include the saved path (and `saved_path` in structured output). Off by default; a failed save does not fail the call.
+- **`REPLICATE_OUTPUT_DIR`** (optional): generated images, SVGs and model file outputs are also saved locally (not by `edit_image` or `create_prediction`), because Replicate URLs expire after an hour. Results include the saved path (and `saved_path` in structured output). Off by default; a failed save does not fail the call.
 - **More image models** in the built-in list: flux-3.1-image, flux-3-image, flux-2-max, flux-2-pro, flux-2-flex, flux-2-dev, flux-2-klein-4b, flux-2-klein-9b, flux-1.1-pro-ultra, flux-krea-dev, flux-kontext-max. The default is still flux-schnell.
 - Image tools send each model only the parameters its Replicate input schema declares and drop values outside its allowed range. The schema is fetched once per model and cached; flux-schnell requests are unchanged.
 - Vitest test suite (`npm test`), GitHub Actions CI on Node 22 and 24 with a Docker build, and Dependabot for npm, actions and the base image.
