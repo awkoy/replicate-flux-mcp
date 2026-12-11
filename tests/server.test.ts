@@ -44,9 +44,10 @@ describe("public interface", () => {
     readFileSync(new URL("./fixtures/tool-inputs.v0.4.1.json", import.meta.url), "utf8")
   ) as Record<string, { required: string[]; properties: Record<string, Record<string, unknown>> }>;
 
-  it("lists exactly the v0.4.1 tools, each with title, description and annotations", async () => {
+  it("lists every v0.4.1 tool, each tool with title, description and annotations", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(Object.keys(baseline).sort());
+    // Tools added after v0.4.1 are allowed; none of the originals may go.
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(Object.keys(baseline)));
     for (const tool of tools) {
       expect(tool.title, tool.name).toBeTruthy();
       expect(tool.description, tool.name).toBeTruthy();
@@ -59,6 +60,7 @@ describe("public interface", () => {
     for (const tool of tools) {
       const schema = tool.inputSchema as Schema;
       const expected = baseline[tool.name];
+      if (!expected) continue; // added after v0.4.1, not pinned here
       expect((schema.required ?? []).slice().sort(), tool.name).toEqual(expected.required);
       expect(Object.keys(schema.properties ?? {}).sort(), tool.name).toEqual(
         Object.keys(expected.properties)
