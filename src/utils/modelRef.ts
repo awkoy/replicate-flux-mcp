@@ -22,30 +22,99 @@ export type ResolvedModelRef = {
 
 type Lookup = { isOfficial: boolean | undefined; latestVersion: string | undefined };
 
-// One lookup per owner/name for the life of the process. Rejected lookups are
-// evicted so a transient failure is retried on the next call.
-const lookups = new Map<string, Promise<Lookup>>();
+/** How long a successful lookup is reused before Replicate is asked again. */
+export const MODEL_REF_TTL_MS = 10 * 60 * 1000;
+
+type Entry = {
+  promise: Promise<Lookup>;
+  /** Aborts the shared request; fired only once every waiting call has given up. */
+  controller: AbortController;
+  waiters: number;
+  settled: boolean;
+  expiresAt: number;
+};
+
+// One shared lookup per owner/name, reused for MODEL_REF_TTL_MS. Rejected
+// lookups are evicted so a transient failure is retried on the next call.
+const lookups = new Map<string, Entry>();
 
 export function clearModelRefCache(): void {
   lookups.clear();
 }
 
-function lookupModel(owner: string, name: string, signal?: AbortSignal): Promise<Lookup> {
-  const key = `${owner}/${name}`;
-  let pending = lookups.get(key);
-  if (!pending) {
-    pending = Promise.resolve()
-      .then(() => replicate.models.get(owner, name, { signal }))
+function abortError(): Error {
+  return Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
+}
+
+function startLookup(key: string, owner: string, name: string): Entry {
+  const controller = new AbortController();
+  const entry: Entry = {
+    controller,
+    waiters: 0,
+    settled: false,
+    expiresAt: Infinity,
+    promise: Promise.resolve()
+      .then(() => replicate.models.get(owner, name, { signal: controller.signal }))
       .then((model: Partial<Model> | undefined) => ({
         isOfficial: typeof model?.is_official === "boolean" ? model.is_official : undefined,
         latestVersion: model?.latest_version?.id || undefined,
-      }));
-    lookups.set(key, pending);
-    pending.catch(() => {
-      if (lookups.get(key) === pending) lookups.delete(key);
-    });
+      })),
+  };
+  entry.promise.then(
+    () => {
+      entry.settled = true;
+      entry.expiresAt = Date.now() + MODEL_REF_TTL_MS;
+    },
+    () => {
+      entry.settled = true;
+      if (lookups.get(key) === entry) lookups.delete(key);
+    }
+  );
+  lookups.set(key, entry);
+  return entry;
+}
+
+/**
+ * Waits for the shared lookup while watching only this call's signal: one
+ * caller cancelling never fails another. The shared request itself is
+ * aborted only when every caller waiting on it has cancelled.
+ */
+function lookupModel(owner: string, name: string, signal?: AbortSignal): Promise<Lookup> {
+  if (signal?.aborted) return Promise.reject(abortError());
+
+  const key = `${owner}/${name}`;
+  let entry = lookups.get(key);
+  if (!entry || (entry.settled && Date.now() >= entry.expiresAt) || entry.controller.signal.aborted) {
+    entry = startLookup(key, owner, name);
   }
-  return pending;
+  if (entry.settled) return entry.promise;
+
+  const shared = entry;
+  // A caller without a signal never cancels, so it keeps the request alive.
+  shared.waiters++;
+  if (!signal) return shared.promise;
+
+  return new Promise<Lookup>((resolve, reject) => {
+    const onAbort = () => {
+      shared.waiters--;
+      if (shared.waiters === 0 && !shared.settled) {
+        shared.controller.abort();
+        if (lookups.get(key) === shared) lookups.delete(key);
+      }
+      reject(abortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    shared.promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      }
+    );
+  });
 }
 
 const toolError = (message: string, fix: string): CallToolResult => ({
@@ -64,9 +133,16 @@ export async function resolveModelRef(
 ): Promise<ResolvedModelRef | { error: CallToolResult }> {
   if (model.includes(":")) return { ref: model as ResolvedModelRef["ref"] };
 
-  const [owner, name, ...rest] = model.split("/");
-  if (!owner || !name || rest.length > 0) {
-    return { ref: model as ResolvedModelRef["ref"] };
+  // The tool's input schema already guarantees exactly `owner/name`; only
+  // dot segments slip through, and those would rewrite the request path.
+  const [owner, name] = model.split("/");
+  if ([owner, name].some((part) => part === "." || part === "..")) {
+    return {
+      error: toolError(
+        `'${model}' is not a valid model reference.`,
+        "Use the model's 'owner/name' as shown on replicate.com, or find it with search_models."
+      ),
+    };
   }
 
   const { isOfficial, latestVersion } = await lookupModel(owner, name, signal);

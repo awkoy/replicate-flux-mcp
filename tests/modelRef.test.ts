@@ -15,7 +15,7 @@ vi.mock("../src/services/replicate.js", () => ({
 }));
 
 const { createServer } = await import("../src/server/index.js");
-const { clearModelRefCache, resolveModelRef } = await import("../src/utils/modelRef.js");
+const { clearModelRefCache, resolveModelRef, MODEL_REF_TTL_MS } = await import("../src/utils/modelRef.js");
 const { CONFIG } = await import("../src/config/index.js");
 
 const text = (result: { content: unknown }) =>
@@ -163,9 +163,96 @@ describe("run_replicate_model version resolution", () => {
 });
 
 describe("resolveModelRef", () => {
-  it("passes malformed references through for Replicate to reject", async () => {
-    expect(await resolveModelRef("no-slash")).toEqual({ ref: "no-slash" });
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  it("rejects dot-segment references without any request", async () => {
+    const result = await resolveModelRef("owner/..");
+    expect(result).toHaveProperty("error.isError", true);
+    expect(JSON.stringify(result)).toContain("Fix: ");
     expect(replicateStub.models.get).not.toHaveBeenCalled();
+  });
+
+  it("the tool call's signal reaches models.get through the shared request", async () => {
+    replicateStub.models.get.mockResolvedValueOnce(model({ is_official: false, latest_version: { id: "v1" } }));
+    await run("someone/thing");
+    const { signal } = replicateStub.models.get.mock.calls[0][2];
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal.aborted).toBe(false);
+  });
+
+  it("cancelling the only waiting call aborts the shared models.get request", async () => {
+    const pending = deferred<unknown>();
+    replicateStub.models.get.mockReturnValueOnce(pending.promise);
+    const caller = new AbortController();
+    const result = resolveModelRef("someone/thing", caller.signal);
+    await vi.waitFor(() => expect(replicateStub.models.get).toHaveBeenCalledTimes(1));
+    caller.abort();
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
+    expect(replicateStub.models.get.mock.calls[0][2].signal.aborted).toBe(true);
+  });
+
+  it("one caller cancelling does not fail another waiting on the same lookup", async () => {
+    const pending = deferred<unknown>();
+    replicateStub.models.get.mockReturnValueOnce(pending.promise);
+    const first = new AbortController();
+    const second = new AbortController();
+    const a = resolveModelRef("someone/thing", first.signal);
+    const b = resolveModelRef("someone/thing", second.signal);
+    await vi.waitFor(() => expect(replicateStub.models.get).toHaveBeenCalledTimes(1));
+
+    first.abort();
+    await expect(a).rejects.toMatchObject({ name: "AbortError" });
+    expect(replicateStub.models.get.mock.calls[0][2].signal.aborted).toBe(false);
+
+    pending.resolve(model({ is_official: false, latest_version: { id: "v7" } }));
+    await expect(b).resolves.toEqual({ ref: "someone/thing:v7", autoVersion: "v7" });
+    expect(replicateStub.models.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("a caller without a signal keeps the shared request alive", async () => {
+    const pending = deferred<unknown>();
+    replicateStub.models.get.mockReturnValueOnce(pending.promise);
+    const cancelled = new AbortController();
+    const withoutSignal = resolveModelRef("someone/thing");
+    const a = resolveModelRef("someone/thing", cancelled.signal);
+    await vi.waitFor(() => expect(replicateStub.models.get).toHaveBeenCalledTimes(1));
+    cancelled.abort();
+    await expect(a).rejects.toMatchObject({ name: "AbortError" });
+    expect(replicateStub.models.get.mock.calls[0][2].signal.aborted).toBe(false);
+    pending.resolve(model({ is_official: true }));
+    await expect(withoutSignal).resolves.toEqual({ ref: "someone/thing" });
+  });
+
+  it("an already-cancelled call makes no request", async () => {
+    const caller = new AbortController();
+    caller.abort();
+    await expect(resolveModelRef("someone/thing", caller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(replicateStub.models.get).not.toHaveBeenCalled();
+  });
+
+  it("looks the model up again once the cached entry expires", async () => {
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      replicateStub.models.get
+        .mockResolvedValueOnce(model({ is_official: false, latest_version: { id: "old" } }))
+        .mockResolvedValueOnce(model({ is_official: false, latest_version: { id: "new" } }));
+
+      expect(await resolveModelRef("someone/thing")).toMatchObject({ autoVersion: "old" });
+      now += MODEL_REF_TTL_MS - 1;
+      expect(await resolveModelRef("someone/thing")).toMatchObject({ autoVersion: "old" });
+      expect(replicateStub.models.get).toHaveBeenCalledTimes(1);
+
+      now += 1;
+      expect(await resolveModelRef("someone/thing")).toMatchObject({ autoVersion: "new" });
+      expect(replicateStub.models.get).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
 
