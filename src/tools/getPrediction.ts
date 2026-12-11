@@ -1,7 +1,7 @@
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
 import { GetPredictionParams } from "../types/index.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResult } from "@modelcontextprotocol/server";
 
 export const registerGetPredictionTool = async ({
   predictionId,

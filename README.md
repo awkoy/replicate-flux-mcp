@@ -38,6 +38,8 @@
   - [Environment Variables](#environment-variables)
 - [Development](#-development)
   - [Testing](#testing)
+  - [CI and Docker](#ci-and-docker)
+  - [Command-line flags](#command-line-flags)
 - [Technical Details](#-technical-details)
 - [Troubleshooting](#-troubleshooting)
 - [Contributing](#-contributing)
@@ -414,30 +416,51 @@ npm run inspector
 
 ### Testing
 
-This project currently has no automated test suite. Verification is done via:
+```bash
+npm run build && npm test
+```
 
-- `npm run build` — TypeScript type-checking catches most regressions.
-- `npm run inspector` — drives the built binary through the official MCP Inspector for end-to-end smoke testing of tools, resources, and prompts.
+`npm test` runs the [Vitest](https://vitest.dev) suite in `tests/`. Nothing in it calls Replicate:
 
-Contributions adding a proper test framework (e.g. Vitest + an MCP stdio client harness) are welcome.
+- `tests/server.test.ts`: an in-memory MCP client against the server with the Replicate client mocked. It checks that tool names, parameter names, types, enums, defaults and bounds still match the v0.4.1 baseline in `tests/fixtures/`, and covers tool calls and error handling.
+- `tests/stdio.test.ts`: spawns `build/index.js` over stdio with a dummy token and talks to it as a 2025-era client and as a 2026-07-28 client.
+- `tests/cli.test.ts` and `tests/errors.test.ts`: `--version` / `--help`, and the `Fix:` hints added to Replicate errors.
+
+`npm run inspector` drives the built binary through the MCP Inspector, which is the way to try real generations with your own token.
+
+### CI and Docker
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci --ignore-scripts`, a production `npm audit`, the build and the tests on Node 22 and 24, and builds the Docker image with a `--version` smoke test. Dependabot (`.github/dependabot.yml`) bumps npm packages (only releases older than 7 days), the SHA-pinned actions and the pinned `node:24-alpine` digest.
+
+```bash
+docker build -t replicate-flux-mcp .
+docker run --rm -i -e REPLICATE_API_TOKEN=YOUR_TOKEN replicate-flux-mcp
+# or: REPLICATE_API_TOKEN=YOUR_TOKEN docker compose run --rm replicate-flux-mcp
+```
+
+The image runs as the non-root `node` user and contains only production dependencies.
+
+### Command-line flags
+
+`replicate-flux-mcp --version` and `--help` print and exit without a token or network access; `--help` lists every environment variable. Any other argument is refused with exit code 2.
 
 ## ⚙️ Technical Details
 
 ### Stack
 
-- **Model Context Protocol SDK** - Core MCP functionality for tool and resource management
+- **Model Context Protocol SDK v2** (`@modelcontextprotocol/server`) - Core MCP functionality; serves both 2025-era clients and the 2026-07-28 protocol revision over stdio. Requires Node.js 22+
 - **Replicate API** - Provides access to state-of-the-art AI image generation models
 - **TypeScript** - Ensures type safety and leverages modern JavaScript features
 - **Zod** - Implements runtime type validation for robust API interactions
 
 ### Configuration
 
-The server can be configured by modifying the `CONFIG` object in `src/config/index.ts` or by setting the `REPLICATE_IMAGE_MODEL_ID` / `REPLICATE_SVG_MODEL_ID` environment variables to override the defaults:
+The server can be configured by modifying the `CONFIG` object in `src/config/index.ts` or by setting the `REPLICATE_IMAGE_MODEL_ID` / `REPLICATE_SVG_MODEL_ID` environment variables to override the defaults. The reported server version is read from `package.json`.
 
 ```typescript
 export const CONFIG = {
   serverName: "replicate-flux-mcp",
-  serverVersion: "0.4.1",
+  serverVersion: pkg.version, // from package.json
   imageModelId: process.env.REPLICATE_IMAGE_MODEL_ID ?? "black-forest-labs/flux-schnell",
   svgModelId: process.env.REPLICATE_SVG_MODEL_ID ?? "recraft-ai/recraft-v3-svg",
   pollingAttempts: 25,
@@ -471,9 +494,14 @@ npx -y replicate-flux-mcp
 
 ### Common Issues
 
+Tool errors end with a `Fix:` line (for example on HTTP 401, 402, 404, 422, 429 or 5xx from Replicate) that tells the model, and you, what to change before retrying.
+
 #### Authentication Error
 - Ensure your `REPLICATE_API_TOKEN` is correctly set in the environment
 - Verify your token is valid by testing it with the Replicate API directly
+
+#### Payment Required (HTTP 402)
+- The Replicate account has no credit or payment method; add one at https://replicate.com/account/billing
 
 #### Safety Filter Triggered
 - The model has a built-in safety filter that may block certain prompts

@@ -1,19 +1,24 @@
 import { ImageGenerationParams } from "../types/index.js";
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type {
+  CallToolResult,
+  ServerContext,
+} from "@modelcontextprotocol/server";
 import { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
 
 export const registerGenerateImageTool = async (
-  input: ImageGenerationParams
+  input: ImageGenerationParams,
+  ctx: ServerContext
 ): Promise<CallToolResult> => {
   const { model_id, support_image_mcp_response_type, ...predictionInput } =
     input;
   try {
     const modelId = resolveImageModelId(model_id);
     const [output] = (await replicate.run(modelId, {
+      signal: ctx.mcpReq.signal,
       input: predictionInput,
     })) as [FileOutput];
     const imageUrl = output.url() as unknown as string;

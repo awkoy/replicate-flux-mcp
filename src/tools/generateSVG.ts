@@ -1,17 +1,22 @@
 import { SvgGenerationParams } from "../types/index.js";
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type {
+  CallToolResult,
+  ServerContext,
+} from "@modelcontextprotocol/server";
 import { urlToSvg } from "../utils/image.js";
 import { FileOutput } from "replicate";
 import { resolveSvgModelId } from "../utils/model.js";
 
 export const registerGenerateSvgTool = async (
-  input: SvgGenerationParams
+  input: SvgGenerationParams,
+  ctx: ServerContext
 ): Promise<CallToolResult> => {
   try {
     const modelId = resolveSvgModelId();
     const output = (await replicate.run(modelId, {
+      signal: ctx.mcpReq.signal,
       input,
     })) as FileOutput;
 

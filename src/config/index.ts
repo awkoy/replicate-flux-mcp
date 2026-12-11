@@ -1,3 +1,12 @@
+import { createRequire } from "node:module";
+
+// The version comes from package.json, so the MCP handshake and --version
+// always report the published version instead of a hand-kept constant.
+// createRequire resolves relative to this module, which sits two levels deep
+// in both src/ (src/config/index.ts) and build/ (build/config/index.js).
+const require = createRequire(import.meta.url);
+const pkg = require("../../package.json") as { version: string };
+
 const imageModelId = (process.env.REPLICATE_IMAGE_MODEL_ID ??
   "black-forest-labs/flux-schnell") as `${string}/${string}`;
 const svgModelId = (process.env.REPLICATE_SVG_MODEL_ID ??
@@ -5,7 +14,9 @@ const svgModelId = (process.env.REPLICATE_SVG_MODEL_ID ??
 
 export const CONFIG = {
   serverName: "replicate-flux-mcp",
-  serverVersion: "0.4.1",
+  serverTitle: "Replicate Flux MCP",
+  serverVersion: pkg.version,
+  serverUrl: "https://github.com/awkoy/replicate-flux-mcp",
   imageModelId,
   svgModelId,
   pollingAttempts: 25,

@@ -1,0 +1,467 @@
+{
+  "create_prediction": {
+    "required": [
+      "prompt"
+    ],
+    "properties": {
+      "aspect_ratio": {
+        "type": "string",
+        "enum": [
+          "1:1",
+          "16:9",
+          "21:9",
+          "3:2",
+          "2:3",
+          "4:5",
+          "5:4",
+          "3:4",
+          "4:3",
+          "9:16",
+          "9:21"
+        ],
+        "default": "1:1"
+      },
+      "disable_safety_checker": {
+        "type": "boolean",
+        "default": false
+      },
+      "go_fast": {
+        "type": "boolean",
+        "default": true
+      },
+      "megapixels": {
+        "type": "string",
+        "enum": [
+          "1",
+          "0.25"
+        ],
+        "default": "1"
+      },
+      "model_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "num_inference_steps": {
+        "type": "integer",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 4
+      },
+      "num_outputs": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 4
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "webp",
+          "jpg",
+          "png"
+        ],
+        "default": "webp"
+      },
+      "output_quality": {
+        "type": "integer",
+        "default": 80,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "prompt": {
+        "type": "string",
+        "minLength": 1
+      },
+      "seed": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      }
+    }
+  },
+  "generate_image": {
+    "required": [
+      "prompt"
+    ],
+    "properties": {
+      "aspect_ratio": {
+        "type": "string",
+        "enum": [
+          "1:1",
+          "16:9",
+          "21:9",
+          "3:2",
+          "2:3",
+          "4:5",
+          "5:4",
+          "3:4",
+          "4:3",
+          "9:16",
+          "9:21"
+        ],
+        "default": "1:1"
+      },
+      "disable_safety_checker": {
+        "type": "boolean",
+        "default": false
+      },
+      "go_fast": {
+        "type": "boolean",
+        "default": true
+      },
+      "megapixels": {
+        "type": "string",
+        "enum": [
+          "1",
+          "0.25"
+        ],
+        "default": "1"
+      },
+      "model_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "num_inference_steps": {
+        "type": "integer",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 4
+      },
+      "num_outputs": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 4
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "webp",
+          "jpg",
+          "png"
+        ],
+        "default": "webp"
+      },
+      "output_quality": {
+        "type": "integer",
+        "default": 80,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "prompt": {
+        "type": "string",
+        "minLength": 1
+      },
+      "seed": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "support_image_mcp_response_type": {
+        "type": "boolean",
+        "default": true
+      }
+    }
+  },
+  "generate_image_variants": {
+    "required": [
+      "prompt"
+    ],
+    "properties": {
+      "aspect_ratio": {
+        "type": "string",
+        "enum": [
+          "1:1",
+          "16:9",
+          "21:9",
+          "3:2",
+          "2:3",
+          "4:5",
+          "5:4",
+          "3:4",
+          "4:3",
+          "9:16",
+          "9:21"
+        ],
+        "default": "1:1"
+      },
+      "disable_safety_checker": {
+        "type": "boolean",
+        "default": false
+      },
+      "go_fast": {
+        "type": "boolean",
+        "default": true
+      },
+      "megapixels": {
+        "type": "string",
+        "enum": [
+          "1",
+          "0.25"
+        ],
+        "default": "1"
+      },
+      "model_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "num_inference_steps": {
+        "type": "integer",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 4
+      },
+      "num_variants": {
+        "type": "integer",
+        "default": 4,
+        "minimum": 2,
+        "maximum": 10
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "webp",
+          "jpg",
+          "png"
+        ],
+        "default": "webp"
+      },
+      "output_quality": {
+        "type": "integer",
+        "default": 80,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "prompt": {
+        "type": "string",
+        "minLength": 1
+      },
+      "prompt_variations": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "seed": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "support_image_mcp_response_type": {
+        "type": "boolean",
+        "default": true
+      },
+      "variation_mode": {
+        "type": "string",
+        "enum": [
+          "append",
+          "replace"
+        ],
+        "default": "append"
+      }
+    }
+  },
+  "generate_multiple_images": {
+    "required": [
+      "prompts"
+    ],
+    "properties": {
+      "aspect_ratio": {
+        "type": "string",
+        "enum": [
+          "1:1",
+          "16:9",
+          "21:9",
+          "3:2",
+          "2:3",
+          "4:5",
+          "5:4",
+          "3:4",
+          "4:3",
+          "9:16",
+          "9:21"
+        ],
+        "default": "1:1"
+      },
+      "disable_safety_checker": {
+        "type": "boolean",
+        "default": false
+      },
+      "go_fast": {
+        "type": "boolean",
+        "default": true
+      },
+      "megapixels": {
+        "type": "string",
+        "enum": [
+          "1",
+          "0.25"
+        ],
+        "default": "1"
+      },
+      "model_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "num_inference_steps": {
+        "type": "integer",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 4
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "webp",
+          "jpg",
+          "png"
+        ],
+        "default": "webp"
+      },
+      "output_quality": {
+        "type": "integer",
+        "default": 80,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "prompts": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 10,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "seed": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "support_image_mcp_response_type": {
+        "type": "boolean",
+        "default": true
+      }
+    }
+  },
+  "generate_svg": {
+    "required": [
+      "prompt"
+    ],
+    "properties": {
+      "prompt": {
+        "type": "string",
+        "minLength": 1
+      },
+      "size": {
+        "type": "string",
+        "enum": [
+          "1024x1024",
+          "1365x1024",
+          "1024x1365",
+          "1536x1024",
+          "1024x1536",
+          "1820x1024",
+          "1024x1820",
+          "1024x2048",
+          "2048x1024",
+          "1434x1024",
+          "1024x1434",
+          "1024x1280",
+          "1280x1024",
+          "1024x1707",
+          "1707x1024"
+        ],
+        "default": "1024x1024"
+      },
+      "style": {
+        "type": "string",
+        "enum": [
+          "any",
+          "engraving",
+          "line_art",
+          "line_circuit",
+          "linocut"
+        ],
+        "default": "any"
+      }
+    }
+  },
+  "get_model_schema": {
+    "required": [
+      "model"
+    ],
+    "properties": {
+      "model": {
+        "type": "string",
+        "pattern": "^[\\w.-]+\\/[\\w.-]+$"
+      }
+    }
+  },
+  "get_prediction": {
+    "required": [
+      "predictionId"
+    ],
+    "properties": {
+      "predictionId": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "prediction_list": {
+    "required": [],
+    "properties": {
+      "limit": {
+        "type": "integer",
+        "default": 50,
+        "minimum": 1,
+        "maximum": 100
+      }
+    }
+  },
+  "run_model": {
+    "required": [
+      "model_id"
+    ],
+    "properties": {
+      "input": {
+        "type": "object"
+      },
+      "model_id": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "run_replicate_model": {
+    "required": [
+      "input",
+      "model"
+    ],
+    "properties": {
+      "input": {
+        "type": "object"
+      },
+      "model": {
+        "type": "string",
+        "pattern": "^[\\w.-]+\\/[\\w.-]+(:[\\w.-]+)?$"
+      },
+      "prefer_wait": {
+        "type": "integer",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 60
+      },
+      "return_as": {
+        "type": "string",
+        "enum": [
+          "url",
+          "base64",
+          "both"
+        ],
+        "default": "url"
+      }
+    }
+  }
+}

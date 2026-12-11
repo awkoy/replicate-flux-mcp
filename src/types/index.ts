@@ -77,7 +77,7 @@ const sharedImageParams = {
     .describe("Disable safety checker for generated images."),
 };
 
-export const createPredictionSchema = {
+const createPredictionShape = {
   prompt: z.string().min(1).describe("Prompt for generated image"),
   ...imageModelIdParam,
   num_outputs: z
@@ -89,27 +89,28 @@ export const createPredictionSchema = {
     .describe("Number of outputs to generate"),
   ...sharedImageParams,
 };
-const createPredictionObjectSchema = z.object(createPredictionSchema);
+export const createPredictionSchema = z.object(createPredictionShape);
 export type CreatePredictionParams = z.infer<
-  typeof createPredictionObjectSchema
+  typeof createPredictionSchema
 >;
 
-export const imageGenerationSchema = {
-  ...createPredictionSchema,
+const imageGenerationShape = {
+  ...createPredictionShape,
   ...supportImageResponseParam,
 };
-const imageGenerationObjectSchema = z.object(imageGenerationSchema);
-export type ImageGenerationParams = z.infer<typeof imageGenerationObjectSchema>;
+export const imageGenerationSchema = z.object(imageGenerationShape);
+export type ImageGenerationParams = z.infer<typeof imageGenerationSchema>;
 
-export const imageGenerationOutputSchema = {
+const imageGenerationOutputShape = {
   url: z.string().url().describe("Public Replicate URL for the generated image"),
   prompt: z.string().describe("Prompt that was used"),
   format: z.enum(["webp", "jpg", "png"]).describe("Output image format"),
   aspect_ratio: z.string().describe("Aspect ratio of the generated image"),
   seed: z.number().int().optional().describe("Seed used for generation, if set"),
 };
+export const imageGenerationOutputSchema = z.object(imageGenerationOutputShape);
 
-export const svgGenerationSchema = {
+const svgGenerationShape = {
   prompt: z.string().min(1).describe("Prompt for generated SVG"),
   size: z
     .enum([
@@ -136,18 +137,19 @@ export const svgGenerationSchema = {
     .default("any")
     .describe("Style of the generated image."),
 };
-const svgGenerationObjectSchema = z.object(svgGenerationSchema);
-export type SvgGenerationParams = z.infer<typeof svgGenerationObjectSchema>;
+export const svgGenerationSchema = z.object(svgGenerationShape);
+export type SvgGenerationParams = z.infer<typeof svgGenerationSchema>;
 
-export const svgGenerationOutputSchema = {
+const svgGenerationOutputShape = {
   url: z.string().url().describe("Public Replicate URL for the generated SVG"),
   prompt: z.string().describe("Prompt that was used"),
   size: z.string().describe("Size of the generated SVG"),
   style: z.string().describe("Style used to render the SVG"),
   svg: z.string().optional().describe("Inline SVG markup, if fetched successfully"),
 };
+export const svgGenerationOutputSchema = z.object(svgGenerationOutputShape);
 
-export const predictionListSchema = {
+const predictionListShape = {
   limit: z
     .number()
     .int()
@@ -156,16 +158,16 @@ export const predictionListSchema = {
     .default(50)
     .describe("Maximum number of predictions to return"),
 };
-const predictionListObjectSchema = z.object(predictionListSchema);
-export type PredictionListParams = z.infer<typeof predictionListObjectSchema>;
+export const predictionListSchema = z.object(predictionListShape);
+export type PredictionListParams = z.infer<typeof predictionListSchema>;
 
-export const getPredictionSchema = {
+const getPredictionShape = {
   predictionId: z.string().min(1).describe("ID of the prediction to retrieve"),
 };
-const getPredictionObjectSchema = z.object(getPredictionSchema);
-export type GetPredictionParams = z.infer<typeof getPredictionObjectSchema>;
+export const getPredictionSchema = z.object(getPredictionShape);
+export type GetPredictionParams = z.infer<typeof getPredictionSchema>;
 
-export const multiImageGenerationSchema = {
+const multiImageGenerationShape = {
   prompts: z
     .array(z.string().min(1))
     .min(1)
@@ -175,12 +177,12 @@ export const multiImageGenerationSchema = {
   ...sharedImageParams,
   ...supportImageResponseParam,
 };
-const multiImageGenerationObjectSchema = z.object(multiImageGenerationSchema);
+export const multiImageGenerationSchema = z.object(multiImageGenerationShape);
 export type MultiImageGenerationParams = z.infer<
-  typeof multiImageGenerationObjectSchema
+  typeof multiImageGenerationSchema
 >;
 
-export const multiImageGenerationOutputSchema = {
+const multiImageGenerationOutputShape = {
   images: z
     .array(
       z.object({
@@ -192,8 +194,9 @@ export const multiImageGenerationOutputSchema = {
   format: z.enum(["webp", "jpg", "png"]).describe("Output image format"),
   aspect_ratio: z.string().describe("Aspect ratio of the generated images"),
 };
+export const multiImageGenerationOutputSchema = z.object(multiImageGenerationOutputShape);
 
-export const runReplicateModelSchema = {
+const runReplicateModelShape = {
   model: z
     .string()
     .regex(/^[\w.-]+\/[\w.-]+(:[\w.-]+)?$/)
@@ -201,7 +204,7 @@ export const runReplicateModelSchema = {
       "Replicate model reference in 'owner/name' or 'owner/name:version' form, e.g. 'stability-ai/sdxl' or 'black-forest-labs/flux-1.1-pro:abc123'"
     ),
   input: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .describe(
       "Model input parameters. Call get_model_schema first if you don't know the shape."
     ),
@@ -219,21 +222,21 @@ export const runReplicateModelSchema = {
       "How to return file outputs. 'base64' embeds inline for clients that render images; 'url' returns a link."
     ),
 };
-const runReplicateModelObjectSchema = z.object(runReplicateModelSchema);
+export const runReplicateModelSchema = z.object(runReplicateModelShape);
 export type RunReplicateModelParams = z.infer<
-  typeof runReplicateModelObjectSchema
+  typeof runReplicateModelSchema
 >;
 
-export const getModelSchemaSchema = {
+const getModelSchemaShape = {
   model: z
     .string()
     .regex(/^[\w.-]+\/[\w.-]+$/)
     .describe("Replicate model reference in 'owner/name' form."),
 };
-const getModelSchemaObjectSchema = z.object(getModelSchemaSchema);
-export type GetModelSchemaParams = z.infer<typeof getModelSchemaObjectSchema>;
+export const getModelSchemaSchema = z.object(getModelSchemaShape);
+export type GetModelSchemaParams = z.infer<typeof getModelSchemaSchema>;
 
-export const imageVariantsGenerationSchema = {
+const imageVariantsGenerationShape = {
   prompt: z
     .string()
     .min(1)
@@ -268,14 +271,12 @@ export const imageVariantsGenerationSchema = {
     ),
   ...supportImageResponseParam,
 };
-const imageVariantsGenerationObjectSchema = z.object(
-  imageVariantsGenerationSchema
-);
+export const imageVariantsGenerationSchema = z.object(imageVariantsGenerationShape);
 export type ImageVariantsGenerationParams = z.infer<
-  typeof imageVariantsGenerationObjectSchema
+  typeof imageVariantsGenerationSchema
 >;
 
-export const imageVariantsGenerationOutputSchema = {
+const imageVariantsGenerationOutputShape = {
   base_prompt: z.string().describe("Base prompt provided by the caller"),
   variation_mode: z
     .enum(["append", "replace", "seed"])
@@ -295,16 +296,17 @@ export const imageVariantsGenerationOutputSchema = {
   format: z.enum(["webp", "jpg", "png"]).describe("Output image format"),
   aspect_ratio: z.string().describe("Aspect ratio of the generated images"),
 };
+export const imageVariantsGenerationOutputSchema = z.object(imageVariantsGenerationOutputShape);
 
-export const runModelSchema = {
+const runModelShape = {
   model_id: z
     .string()
     .min(1)
     .describe("Replicate model id to run (allowlist only)"),
   input: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .optional()
     .describe("Input payload for the selected model"),
 };
-const runModelObjectSchema = z.object(runModelSchema);
-export type RunModelParams = z.infer<typeof runModelObjectSchema>;
+export const runModelSchema = z.object(runModelShape);
+export type RunModelParams = z.infer<typeof runModelSchema>;

@@ -15,7 +15,7 @@ import {
   svgGenerationSchema,
 } from "../types/index.js";
 
-import { server } from "../server/index.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { registerCreatePredictionTool } from "./createPrediction.js";
 import { registerGetPredictionTool } from "./getPrediction.js";
 import { registerGenerateImageTool } from "./generateImage.js";
@@ -40,7 +40,7 @@ const externalReadAnnotations = {
   openWorldHint: true,
 };
 
-export const registerAllTools = () => {
+export const registerAllTools = (server: McpServer) => {
   server.registerTool(
     "generate_image",
     {

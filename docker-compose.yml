@@ -1,0 +1,9 @@
+services:
+  replicate-flux-mcp:
+    build: .
+    stdin_open: true
+    tty: false
+    environment:
+      REPLICATE_API_TOKEN: ${REPLICATE_API_TOKEN:?REPLICATE_API_TOKEN is required}
+      # Optional: REPLICATE_IMAGE_MODEL_ID, REPLICATE_SVG_MODEL_ID,
+      # REPLICATE_MODEL_ALLOWLIST (see the README's environment table).

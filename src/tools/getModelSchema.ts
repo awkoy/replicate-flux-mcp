@@ -1,6 +1,6 @@
 import { replicate } from "../services/replicate.js";
 import { handleError } from "../utils/error.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResult } from "@modelcontextprotocol/server";
 import { GetModelSchemaParams } from "../types/index.js";
 
 export const registerGetModelSchemaTool = async ({
