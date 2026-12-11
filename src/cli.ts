@@ -50,6 +50,10 @@ Environment:
   REPLICATE_SVG_MODEL_ID     default SVG model (default recraft-ai/recraft-v3-svg)
   REPLICATE_MODEL_ALLOWLIST  comma-separated owner/name list gating run_replicate_model;
                              unset = any model, set but empty = none
+  REPLICATE_EDIT_MODEL_ID    default model for edit_image
+                             (default black-forest-labs/flux-kontext-pro)
+  REPLICATE_OUTPUT_DIR       also save generated files to this directory;
+                             unset = off (Replicate URLs expire after an hour)
 
 Docs:
   README     ${CONFIG.serverUrl}#readme
