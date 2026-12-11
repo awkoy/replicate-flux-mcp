@@ -1,5 +1,6 @@
 import Replicate, { type Prediction } from "replicate";
 import { CONFIG } from "../config/index.js";
+import { noResendOfCreates } from "./createFetch.js";
 
 export function getReplicateApiToken(): string {
   const token = process.env.REPLICATE_API_TOKEN;
@@ -14,6 +15,7 @@ export function getReplicateApiToken(): string {
 
 export const replicate = new Replicate({
   auth: getReplicateApiToken(),
+  fetch: noResendOfCreates(),
 });
 
 export const TERMINAL_STATUSES: ReadonlySet<Prediction["status"]> = new Set([
@@ -21,6 +23,8 @@ export const TERMINAL_STATUSES: ReadonlySet<Prediction["status"]> = new Set([
   "failed",
   "canceled",
   "aborted",
+  // Not in the documented status list, but never poll forever on it.
+  "successful" as Prediction["status"],
 ]);
 
 export type PollResult = {

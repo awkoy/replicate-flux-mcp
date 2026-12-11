@@ -94,7 +94,7 @@ export const registerAllTools = (server: McpServer) => {
     {
       title: "Get Prediction",
       description:
-        "Get a prediction by ID: its status, output URLs (one per line) or error, and timing, followed by the raw prediction JSON. Use it to follow up on start_prediction, or on a run_replicate_model / create_prediction call that returned an id.",
+        "Get a prediction by ID: the raw prediction JSON, then its status, output URLs (one per line) or error, and timing in plain words. Use it to follow up on start_prediction, or on a run_replicate_model / create_prediction call that returned an id. With REPLICATE_OUTPUT_DIR set, a finished prediction's files are saved there once.",
       inputSchema: getPredictionSchema,
       annotations: externalReadAnnotations,
     },

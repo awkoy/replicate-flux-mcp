@@ -1,5 +1,6 @@
 import { CreatePredictionParams } from "../types/index.js";
-import { pollForCompletion, replicate } from "../services/replicate.js";
+import { pollForCompletion } from "../services/replicate.js";
+import { createPrediction } from "../services/runPrediction.js";
 import { handleError } from "../utils/error.js";
 import type {
   CallToolResult,
@@ -18,9 +19,8 @@ export const registerCreatePredictionTool = async (
     const { model_id, ...predictionInput } = input;
     const modelId = resolveImageModelId(model_id);
     const fitInput = await getModelInputAdapter(modelId);
-    const prediction = await replicate.predictions.create({
-      model: modelId,
-      input: fitInput(predictionInput),
+    // Not aborted mid-request (that would lose the id); cancelled after.
+    const prediction = await createPrediction(modelId, fitInput(predictionInput), {
       signal,
     });
 

@@ -130,7 +130,8 @@ describe("run_replicate_model time budget", () => {
 
     const [options] = replicateStub.predictions.create.mock.calls[0];
     expect(options).toMatchObject({ model: "someone/video", input: { prompt: "a cat" } });
-    expect(options.signal).toBeInstanceOf(AbortSignal);
+    // Not passed to the request: aborting it mid-flight would lose the id.
+    expect(options).not.toHaveProperty("signal");
     // Prefer: wait is capped by the 50 s budget, not the 60 s prefer_wait default.
     expect(options.wait).toBe(50);
     // return_as "url": the file is reported, not downloaded.
@@ -165,6 +166,7 @@ describe("run_replicate_model time budget", () => {
     expect(text).toContain('"processing"');
     expect(text).toContain("get_prediction");
     expect(text).toContain("not canceled");
+    expect(text).toContain("REPLICATE_MAX_WAIT_SECONDS");
     expect(replicateStub.predictions.cancel).not.toHaveBeenCalled();
 
     expect(replicateStub.predictions.create.mock.calls[0][0].wait).toBe(3);
@@ -240,7 +242,7 @@ describe("start_prediction", () => {
     const [options] = replicateStub.predictions.create.mock.calls[0];
     expect(options).toMatchObject({ model: "someone/video", input: { prompt: "waves" } });
     expect(options).not.toHaveProperty("wait");
-    expect(options.signal).toBeInstanceOf(AbortSignal);
+    expect(options).not.toHaveProperty("signal");
     expect(pollStub).not.toHaveBeenCalled();
   });
 
@@ -279,7 +281,7 @@ describe("get_prediction", () => {
     replicateStub.predictions.get.mockResolvedValueOnce(prediction(fields));
     const result = await client.callTool({ name: "get_prediction", arguments: { predictionId: "p1" } });
     expect(result.isError).toBeFalsy();
-    const [summary, json] = texts(result);
+    const [json, summary] = texts(result);
     // The raw prediction is still there, unchanged.
     expect(JSON.parse(json).id).toBe("p1");
     return summary;
