@@ -20,6 +20,9 @@ export const registerGetModelSchemaTool = async ({
           text:
             `Model: ${owner}/${name}\n` +
             `Latest version: ${info.latest_version?.id ?? "unknown"}\n` +
+            (typeof info.is_official === "boolean"
+              ? `Official model: ${info.is_official ? "yes (runs without a version)" : "no (run_replicate_model pins the latest version when none is given)"}\n`
+              : "") +
             `Description: ${info.description ?? ""}\n\n` +
             `OpenAPI schema:\n${JSON.stringify(schema, null, 2)}`,
         },
