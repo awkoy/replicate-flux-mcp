@@ -53,22 +53,30 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * Polls a prediction until it reaches a terminal status or the polling budget
- * (CONFIG.pollingAttempts x CONFIG.pollingInterval) runs out. When `signal`
+ * (CONFIG.pollingAttempts x CONFIG.pollingInterval, or `timeoutMs` when given)
+ * runs out. Running out of budget never cancels the prediction. When `signal`
  * aborts (the MCP client cancelled the request), polling stops, the prediction
  * is cancelled on Replicate (best effort, so it stops consuming credit) and an
  * AbortError is thrown.
  */
 export async function pollForCompletion(
   prediction: Prediction,
-  { signal }: { signal?: AbortSignal } = {}
+  { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number } = {}
 ): Promise<PollResult> {
   let latest = prediction;
+  const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
   try {
-    for (let i = 0; i < CONFIG.pollingAttempts; i++) {
+    for (let i = 0; deadline !== undefined || i < CONFIG.pollingAttempts; i++) {
       if (TERMINAL_STATUSES.has(latest.status)) {
         return { prediction: latest, done: true };
       }
-      await sleep(CONFIG.pollingInterval, signal);
+      let delay = CONFIG.pollingInterval;
+      if (deadline !== undefined) {
+        const left = deadline - Date.now();
+        if (left <= 0) break;
+        delay = Math.min(delay, left);
+      }
+      await sleep(delay, signal);
       latest = await replicate.predictions.get(latest.id, { signal });
     }
   } catch (error) {

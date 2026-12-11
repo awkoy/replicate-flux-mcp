@@ -1,4 +1,7 @@
-import { replicate } from "../services/replicate.js";
+import {
+  runPrediction,
+  unfinishedRunResult,
+} from "../services/runPrediction.js";
 import { handleError } from "../utils/error.js";
 import { outputToBase64 } from "../utils/image.js";
 import type {
@@ -6,9 +9,9 @@ import type {
   ServerContext,
 } from "@modelcontextprotocol/server";
 import type { FileOutput } from "replicate";
-import { CONFIG } from "../config/index.js";
 import { RunReplicateModelParams } from "../types/index.js";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
+import { modelAllowlistError } from "../utils/modelAllowlist.js";
 
 const isFileOutput = (x: unknown): x is FileOutput =>
   typeof x === "object" &&
@@ -33,31 +36,17 @@ export const registerRunReplicateModelTool = async (
   ctx: ServerContext
 ): Promise<CallToolResult> => {
   try {
-    const [ownerName] = args.model.split(":");
-    if (
-      CONFIG.modelAllowlistConfigured &&
-      !CONFIG.modelAllowlist.includes(ownerName)
-    ) {
-      const allowed =
-        CONFIG.modelAllowlist.length > 0
-          ? CONFIG.modelAllowlist.join(", ")
-          : "(none — REPLICATE_MODEL_ALLOWLIST is set but empty)";
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: `Model '${ownerName}' is not in REPLICATE_MODEL_ALLOWLIST. Allowed: ${allowed}`,
-          },
-        ],
-      };
-    }
+    const refused = modelAllowlistError(args.model);
+    if (refused) return refused;
 
-    const output = await replicate.run(args.model as `${string}/${string}`, {
+    // Waits at most REPLICATE_MAX_WAIT_SECONDS, then hands back the id.
+    const run = await runPrediction(args.model, args.input, {
       signal: ctx.mcpReq.signal,
-      input: args.input,
-      wait: { mode: "block", timeout: args.prefer_wait },
+      preferWait: args.prefer_wait,
     });
+    const unfinished = unfinishedRunResult(run);
+    if (unfinished) return unfinished;
+    const output = run.output;
 
     const saved = await saveOutputs(output, "run_replicate_model");
     const items = Array.isArray(output) ? output : [output];

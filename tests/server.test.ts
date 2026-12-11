@@ -138,7 +138,7 @@ describe("tool calls (Replicate mocked)", () => {
   });
 
   it("a Replicate 422 comes back as a tool error with a fix hint", async () => {
-    replicateStub.run.mockRejectedValueOnce(
+    replicateStub.predictions.create.mockRejectedValueOnce(
       Object.assign(new Error("Request failed with status 422 Unprocessable Entity"), {
         name: "ApiError",
         response: { status: 422 },

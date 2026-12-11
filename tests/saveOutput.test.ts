@@ -10,10 +10,12 @@ const replicateStub = {
   predictions: { get: vi.fn(), create: vi.fn(), list: vi.fn() },
   models: { get: vi.fn() },
   paginate: vi.fn(async function* () {}),
+  // Downloads of run_replicate_model's file outputs (see succeeded() below).
+  fetch: vi.fn(),
 };
 vi.mock("../src/services/replicate.js", () => ({
   replicate: replicateStub,
-  pollForCompletion: vi.fn(async () => null),
+  pollForCompletion: vi.fn(async (prediction: unknown) => ({ prediction, done: true })),
 }));
 
 // Lets one test force a file-name collision; everything else uses the real thing.
@@ -45,6 +47,19 @@ const fileOutput = (url: string, type = "image/webp", body = BYTES) => {
       return new Blob([Buffer.from(data)], { type });
     }),
   };
+};
+
+/**
+ * run_replicate_model creates the prediction itself and makes the FileOutputs
+ * from its output URLs; `files` maps each URL to the content type and body
+ * the stubbed download returns.
+ */
+const succeeded = (output: unknown, files: Record<string, [string, string]> = {}) => {
+  replicateStub.predictions.create.mockResolvedValueOnce({ id: "p1", status: "succeeded", output });
+  replicateStub.fetch.mockImplementation(async (url: string) => {
+    const [type, body] = files[url] ?? ["image/webp", BYTES];
+    return new Response(body, { headers: { "content-type": type } });
+  });
 };
 
 const NAME = /^\d{8}T\d{9}Z-[a-z_]+-[0-9a-f]{8}\.[a-z0-9]{1,5}$/;
@@ -189,11 +204,13 @@ describe("saving on", () => {
 
   it("run_replicate_model and run_model save file outputs with an extension from the content type", async () => {
     const svg = "<svg/>";
-    replicateStub.run.mockResolvedValueOnce([
-      fileOutput("https://replicate.delivery/v/video", "video/mp4", "mp4-bytes"),
-      fileOutput("https://replicate.delivery/v/icon.svg", "image/svg+xml", svg),
-      "plain text output",
-    ]);
+    succeeded(
+      ["https://replicate.delivery/v/video", "https://replicate.delivery/v/icon.svg", "plain text output"],
+      {
+        "https://replicate.delivery/v/video": ["video/mp4", "mp4-bytes"],
+        "https://replicate.delivery/v/icon.svg": ["image/svg+xml", svg],
+      }
+    );
     const result = await client.callTool({
       name: "run_replicate_model",
       arguments: { model: "someone/video", input: {}, return_as: "both" },
@@ -237,15 +254,14 @@ describe("saving on", () => {
   });
 
   it("refuses to download from a host that is not Replicate's", async () => {
-    const output = fileOutput("https://169.254.169.254/latest/meta-data.png", "image/png");
-    replicateStub.run.mockResolvedValueOnce([output]);
+    succeeded(["https://169.254.169.254/latest/meta-data.png"]);
     const result = await client.callTool({
       name: "run_replicate_model",
       arguments: { model: "someone/model", input: {}, return_as: "url" },
     });
     expect(result.isError).toBeFalsy();
     expect(texts(result).join("\n")).toContain("not a Replicate file URL");
-    expect(output.blob).not.toHaveBeenCalled();
+    expect(replicateStub.fetch).not.toHaveBeenCalled();
     expect(await readdir(dir)).toEqual([]);
   });
 

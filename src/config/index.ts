@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { resolveMaxWaitMs } from "./maxWait.js";
 
 // The version comes from package.json, so the MCP handshake and --version
 // always report the published version instead of a hand-kept constant.
@@ -40,4 +41,5 @@ export const CONFIG = {
     .map((s) => s.trim())
     .filter(Boolean),
   outputDir: resolveOutputDir(process.env.REPLICATE_OUTPUT_DIR),
+  maxWaitMs: resolveMaxWaitMs(process.env.REPLICATE_MAX_WAIT_SECONDS),
 };
