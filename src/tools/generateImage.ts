@@ -8,6 +8,7 @@ import type {
 import { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
+import { saveOutput, savedContent, savedField } from "../utils/saveOutput.js";
 
 export const registerGenerateImageTool = async (
   input: ImageGenerationParams,
@@ -22,6 +23,7 @@ export const registerGenerateImageTool = async (
       input: predictionInput,
     })) as [FileOutput];
     const imageUrl = output.url() as unknown as string;
+    const saved = await saveOutput(output, "generate_image", { format: input.output_format });
     const supportsImageContent = support_image_mcp_response_type !== false;
 
     const structuredContent = {
@@ -30,10 +32,12 @@ export const registerGenerateImageTool = async (
       format: input.output_format,
       aspect_ratio: input.aspect_ratio,
       ...(input.seed !== undefined ? { seed: input.seed } : {}),
+      ...savedField(saved),
     };
 
     const content: CallToolResult["content"] = [
       { type: "text", text: `Generated image URL: ${imageUrl}` },
+      ...savedContent(saved),
     ];
     if (supportsImageContent) {
       content.push({

@@ -8,6 +8,7 @@ import type {
 import type { FileOutput } from "replicate";
 import { CONFIG } from "../config/index.js";
 import { RunReplicateModelParams } from "../types/index.js";
+import { saveOutputs, savedContent } from "../utils/saveOutput.js";
 
 const isFileOutput = (x: unknown): x is FileOutput =>
   typeof x === "object" &&
@@ -58,6 +59,7 @@ export const registerRunReplicateModelTool = async (
       wait: { mode: "block", timeout: args.prefer_wait },
     });
 
+    const saved = await saveOutputs(output, "run_replicate_model");
     const items = Array.isArray(output) ? output : [output];
     const content: CallToolResult["content"] = [];
 
@@ -91,6 +93,8 @@ export const registerRunReplicateModelTool = async (
         content.push({ type: "text", text: JSON.stringify(item) });
       }
     }
+
+    content.push(...savedContent(saved));
 
     if (content.length === 0) {
       content.push({

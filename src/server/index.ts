@@ -34,7 +34,9 @@ export function createServer(): McpServer {
         "image, cancel_prediction to stop a running prediction. " +
         "Errors end with a `Fix:` line that says how to correct the call. " +
         "Every generation is billed to the user's Replicate account: do not " +
-        "repeat a call just to retry, check prediction_list first.",
+        "repeat a call just to retry, check prediction_list first. " +
+        "Replicate output URLs expire after an hour; a `Saved to:` line " +
+        "means the file was also saved locally (REPLICATE_OUTPUT_DIR).",
       // Cache hints for 2026-07-28 clients (SEP-2549). The tool, prompt and
       // template lists only change with the process's environment, so a
       // client may keep them for five minutes; `private` because they depend

@@ -5,6 +5,7 @@ import type { CallToolResult, ServerContext } from "@modelcontextprotocol/server
 import { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
+import { saveOutput, savedContent, savedField, type SavedFile } from "../utils/saveOutput.js";
 
 type Variant = {
   variant_index: number;
@@ -12,6 +13,7 @@ type Variant = {
   prompt_used: string;
   seed?: number;
   imageBase64?: string;
+  saved?: SavedFile;
 };
 
 export const registerGenerateImageVariantsTool = async (
@@ -77,6 +79,7 @@ export const registerGenerateImageVariantsTool = async (
         })) as [FileOutput];
 
         const imageUrl = output.url() as unknown as string;
+        const saved = await saveOutput(output, "generate_image_variants", { format: input.output_format });
         const imageBase64 = supportsImageContent
           ? await outputToBase64(output)
           : undefined;
@@ -89,6 +92,7 @@ export const registerGenerateImageVariantsTool = async (
           url: imageUrl,
           prompt_used: variantPrompt,
           imageBase64,
+          saved,
         };
         if (variantSeed !== undefined) variant.seed = variantSeed;
         return variant;
@@ -112,7 +116,7 @@ export const registerGenerateImageVariantsTool = async (
       if (usingPromptVariations) description += `\nPrompt: "${v.prompt_used}"`;
       else if (v.seed !== undefined) description += ` (seed: ${v.seed})`;
       description += `\nImage URL: ${v.url}`;
-      content.push({ type: "text", text: `\n\n${description}` });
+      content.push({ type: "text", text: `\n\n${description}` }, ...savedContent(v.saved));
       if (supportsImageContent && v.imageBase64) {
         content.push({ type: "image", data: v.imageBase64, mimeType });
       }
@@ -123,6 +127,7 @@ export const registerGenerateImageVariantsTool = async (
       url: v.url,
       prompt_used: v.prompt_used,
       ...(v.seed !== undefined ? { seed: v.seed } : {}),
+      ...savedField(v.saved),
     }));
 
     return {
