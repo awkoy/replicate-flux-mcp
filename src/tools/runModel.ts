@@ -21,8 +21,9 @@ export const registerRunModelTool = async (
       signal: ctx.mcpReq.signal,
       input: input.input ?? {},
     });
-    const { urls, text } = outputToText(output);
+    // Saving first lets the text use the Content-Type of files it read.
     const saved = await saveOutputs(output, "run_model");
+    const { urls, text } = await outputToText(output);
 
     const content: TextContent[] = [
       {
