@@ -9,6 +9,7 @@ import type { FileOutput } from "replicate";
 import { CONFIG } from "../config/index.js";
 import { RunReplicateModelParams } from "../types/index.js";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
+import { resolveModelRef } from "../utils/modelRef.js";
 
 const isFileOutput = (x: unknown): x is FileOutput =>
   typeof x === "object" &&
@@ -53,7 +54,10 @@ export const registerRunReplicateModelTool = async (
       };
     }
 
-    const output = await replicate.run(args.model as `${string}/${string}`, {
+    const resolved = await resolveModelRef(args.model, ctx.mcpReq.signal);
+    if ("error" in resolved) return resolved.error;
+
+    const output = await replicate.run(resolved.ref, {
       signal: ctx.mcpReq.signal,
       input: args.input,
       wait: { mode: "block", timeout: args.prefer_wait },
@@ -100,6 +104,13 @@ export const registerRunReplicateModelTool = async (
       content.push({
         type: "text",
         text: "Model returned no output.",
+      });
+    }
+
+    if (resolved.autoVersion) {
+      content.push({
+        type: "text",
+        text: `Version: ${resolved.autoVersion} (latest version of ${args.model}, filled in automatically because none was given)`,
       });
     }
 

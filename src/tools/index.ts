@@ -141,7 +141,7 @@ export const registerAllTools = (server: McpServer) => {
     {
       title: "Run any Replicate model",
       description:
-        "Run any model hosted on Replicate by its 'owner/name[:version]' reference. Call get_model_schema first if you don't know the input shape.",
+        "Run any model hosted on Replicate by its 'owner/name[:version]' reference. Without a version, official models run as-is and other models run on their latest version (named in the result). Call get_model_schema first if you don't know the input shape.",
       inputSchema: runReplicateModelSchema,
       annotations: externalWriteAnnotations,
     },
