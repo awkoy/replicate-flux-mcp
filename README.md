@@ -28,9 +28,6 @@
 
 ![Demo](https://github.com/user-attachments/assets/ad6db606-ae3a-48db-a1cc-e1f88847769e)
 
-> [!NOTE]
-> This README describes the code on `main`, listed under *Unreleased* in the [CHANGELOG](CHANGELOG.md). The latest npm release, 0.4.0, predates it: `npx -y replicate-flux-mcp` currently gets 9 tools (no `run_model`, `edit_image`, `search_models` or `cancel_prediction`) and only reads `REPLICATE_API_TOKEN` and `REPLICATE_MODEL_ALLOWLIST`. Until the next release, [run from source](#run-from-source) or [with Docker](#docker) for everything below.
-
 ## Contents
 
 - [Quick start](#quick-start)
@@ -47,6 +44,46 @@
 - [Contributing](#contributing) · [License](#license) · [Links](#links)
 
 ## Quick start
+
+<!-- BEGIN pre-release notice: delete this whole block once a release newer than 0.4.0 is on npm -->
+> [!WARNING]
+> **The npm package is behind this README.** `npx -y replicate-flux-mcp` installs 0.4.0, the latest release on npm. In 0.4.0, `generate_image`, `generate_multiple_images`, `generate_image_variants` and `generate_svg` fail against the real Replicate API with `Output validation error … Expected string, received object at url`. 0.4.0 also has no `model_id` parameter or model choice, no `run_model`, `edit_image`, `search_models` or `cancel_prediction`, no `--help` / `--version`, and reads only `REPLICATE_API_TOKEN` and `REPLICATE_MODEL_ALLOWLIST`. The fix and everything below are on `main` (*Unreleased* in the [CHANGELOG](CHANGELOG.md)). Until a new release is published, run the server in one of these two ways instead of `npx`; the steps below otherwise apply unchanged.
+>
+> **From source** (Node.js 22+):
+>
+> ```bash
+> git clone https://github.com/awkoy/replicate-flux-mcp.git
+> cd replicate-flux-mcp
+> npm ci
+> npm run build
+> ```
+>
+> ```json
+> {
+>   "mcpServers": {
+>     "replicate-flux-mcp": {
+>       "command": "node",
+>       "args": ["/absolute/path/to/replicate-flux-mcp/build/index.js"],
+>       "env": { "REPLICATE_API_TOKEN": "r8_your_token" }
+>     }
+>   }
+> }
+> ```
+>
+> **With Docker** (after `docker build -t replicate-flux-mcp .` in the clone):
+>
+> ```json
+> {
+>   "mcpServers": {
+>     "replicate-flux-mcp": {
+>       "command": "docker",
+>       "args": ["run", "--rm", "-i", "-e", "REPLICATE_API_TOKEN", "replicate-flux-mcp"],
+>       "env": { "REPLICATE_API_TOKEN": "r8_your_token" }
+>     }
+>   }
+> }
+> ```
+<!-- END pre-release notice -->
 
 1. **Install Node.js 22 or later** (`node --version`).
 2. **Get a Replicate API token** at [replicate.com/account/api-tokens](https://replicate.com/account/api-tokens). Every generation is billed to that account, so it needs credit or a payment method ([billing](https://replicate.com/account/billing)).
@@ -130,13 +167,21 @@ tool_timeout_sec = 300
 
 ### Optional settings
 
-Add any [environment variable](#environment-variables) next to the token. For example, to keep copies of generated files and change the default image model:
+Add any [environment variable](#environment-variables) to the `env` block next to the token. For example, to keep copies of generated files and change the default image model:
 
 ```json
-"env": {
-  "REPLICATE_API_TOKEN": "r8_your_token",
-  "REPLICATE_OUTPUT_DIR": "~/Pictures/replicate",
-  "REPLICATE_IMAGE_MODEL_ID": "black-forest-labs/flux-2-pro"
+{
+  "mcpServers": {
+    "replicate-flux-mcp": {
+      "command": "npx",
+      "args": ["-y", "replicate-flux-mcp"],
+      "env": {
+        "REPLICATE_API_TOKEN": "r8_your_token",
+        "REPLICATE_OUTPUT_DIR": "~/Pictures/replicate",
+        "REPLICATE_IMAGE_MODEL_ID": "black-forest-labs/flux-2-pro"
+      }
+    }
+  }
 }
 ```
 
@@ -153,7 +198,7 @@ Then point the client at the build with `"command": "node"` and `"args": ["/abso
 
 ### Directories
 
-The server is also listed on [Smithery](https://smithery.ai/server/@awkoy/replicate-flux-mcp) (configured by `smithery.yaml`, which passes only the API token) and [Glama](https://glama.ai/mcp/servers/ss8n1knen8).
+The server is listed on [Glama](https://glama.ai/mcp/servers/ss8n1knen8). The repository also carries a `smithery.yaml` for Smithery deployments; it passes only the API token.
 
 ## Tools
 
@@ -235,7 +280,7 @@ Generates several variants of one prompt.
   num_variants?: number;                  // 2-10, default 4
   prompt_variations?: string[];           // modifiers, one per variant, e.g. ["in watercolor style", "as an oil painting"]
   variation_mode?: "append" | "replace";  // default "append": "<prompt> <modifier>"; "replace": the modifier alone
-  seed?: number;                          // base seed: variant i (counting from 0) uses seed + i
+  seed?: number;                          // base seed: the variant with variant_index n uses seed + n - 1
   // plus model_id, go_fast, megapixels, aspect_ratio, output_format, output_quality,
   // num_inference_steps, disable_safety_checker, support_image_mcp_response_type as in generate_image
 }
@@ -349,7 +394,13 @@ Runs any model on Replicate with an input you build from its schema.
 }
 ```
 
-The call waits until the prediction finishes. With `"url"`, file outputs come back as URLs; with `"both"`, image files are also returned inline and SVG files as markup; `"base64"` returns them inline without the URL. Text and JSON outputs are returned as text.
+The call waits until the prediction finishes. File outputs are returned according to `return_as`:
+
+- `"url"`: every file as its URL.
+- `"both"`: every file as its URL; image files are also returned inline and SVG files as markup.
+- `"base64"`: image files inline and SVG files as markup, without the URL; any other file (video, audio, …) as a text line naming its type and URL.
+
+Text and JSON outputs are returned as text.
 
 To restrict which models it can run, set `REPLICATE_MODEL_ALLOWLIST` (see [Environment variables](#environment-variables)).
 
@@ -389,7 +440,7 @@ A model outside these lists is refused by the curated tools with the list of all
 | `REPLICATE_MODEL_ALLOWLIST` | no | Comma-separated `owner/name` list of models `run_replicate_model` may run, matched without the `:version` part. Unset: any model. Set but empty: none. Read once at startup. |
 | `REPLICATE_OUTPUT_DIR` | no | Directory where generated files are also saved. Unset or empty: off. See below. |
 
-`replicate-flux-mcp --help` lists the same variables, and `--version` prints the version; neither needs a token. Any other argument exits with code 2.
+`replicate-flux-mcp --help` (or `-h`) lists the same variables and `--version` (or `-v`) prints the version; neither needs a token. Only the first argument is read: if it is anything other than these four, the server prints usage and exits with code 2 without starting.
 
 ### Saving generated files
 
@@ -471,7 +522,7 @@ npx @modelcontextprotocol/inspector -e REPLICATE_API_TOKEN=r8_your_token node bu
 
 `npm test` runs the suite in `tests/` against a mocked Replicate client; nothing in it calls Replicate.
 
-- `server.test.ts`: an in-memory MCP client checks that tool names, parameters, types, enums, defaults and bounds still match the v0.4.1 baseline in `tests/fixtures/`, and covers tool calls and errors.
+- `server.test.ts`: an in-memory MCP client checks that tool names, parameters, types, enums, defaults and bounds still match the baseline recorded before the SDK v2 migration (`tests/fixtures/tool-inputs.v0.4.1.json`, named after the `package.json` version of the time; 0.4.1 was never published to npm), and covers tool calls and errors.
 - `stdio.test.ts`: starts `build/index.js` over stdio with a dummy token and talks to it as a 2025-era client and as a 2026-07-28 client.
 - `newTools.test.ts`, `modelInput.test.ts`, `saveOutput.test.ts`, `polling.test.ts`: `search_models`, `cancel_prediction`, `edit_image`, schema-based input filtering, `REPLICATE_OUTPUT_DIR` and `create_prediction` polling.
 - `cli.test.ts`, `errors.test.ts`: `--version` / `--help` (including that `--help` lists every environment variable in this README) and the `Fix:` hints.
@@ -489,7 +540,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci --ignore-scripts`, `npm
 Tool errors end with a `Fix:` line when the cause is known; it is meant for the model as much as for you. The server's own messages go to stderr, which most clients show in their MCP log.
 
 - **The server does not start.** `REPLICATE_API_TOKEN` is missing from the client's `env` block (the log says so), or the client's Node.js is older than 22. GUI clients may use a different Node than your terminal.
-- **A tool from this README is missing.** `npx` is running the 0.4.0 npm release; see the note at the top.
+<!-- pre-release notice: delete this item together with the block under Quick start -->
+- **`Output validation error … Expected string, received object at url`, or a tool or option from this README is missing.** `npx` is running the 0.4.0 npm release; see the notice under [Quick start](#quick-start).
 - **401 or 403.** The token is wrong or revoked. Create a new one and restart the client.
 - **402 Payment Required.** The Replicate account has no credit or payment method. Add one at [replicate.com/account/billing](https://replicate.com/account/billing).
 - **`model_id ... is not allowed`.** The model is not in the [built-in list](#models) for that tool. Use `run_replicate_model` for other models.

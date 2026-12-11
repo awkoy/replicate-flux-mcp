@@ -14,8 +14,7 @@
 - 可运行任意 Replicate 模型，并支持模型搜索和输入 schema 查询。
 - 可选择把每个生成的文件另存到本地，因为 Replicate 的输出链接约一小时后失效。
 
-> [!NOTE]
-> 本文档描述的是 `main` 分支上的代码，即 [CHANGELOG](CHANGELOG.md) 中 *Unreleased* 部分。npm 上的最新版本 0.4.0 早于这些改动：`npx -y replicate-flux-mcp` 目前只提供 9 个工具（没有 `run_model`、`edit_image`、`search_models`、`cancel_prediction`），且只读取 `REPLICATE_API_TOKEN` 和 `REPLICATE_MODEL_ALLOWLIST`。在下一个版本发布之前，如需使用下文的全部功能，请[从源码运行](#从源码运行)或[使用 Docker](#docker)。
+![Demo](https://github.com/user-attachments/assets/ad6db606-ae3a-48db-a1cc-e1f88847769e)
 
 ## 目录
 
@@ -31,8 +30,49 @@
 - [故障排查](#故障排查)
 - [示例](#示例)
 - [许可证](#许可证)
+- [链接](#链接)
 
 ## 快速开始
+
+<!-- BEGIN pre-release notice: delete this whole block once a release newer than 0.4.0 is on npm -->
+> [!WARNING]
+> **npm 包落后于本文档。** `npx -y replicate-flux-mcp` 安装的是 npm 上的最新版本 0.4.0。在 0.4.0 中，`generate_image`、`generate_multiple_images`、`generate_image_variants` 和 `generate_svg` 调用真实的 Replicate API 时会失败，报错 `Output validation error … Expected string, received object at url`。0.4.0 也没有 `model_id` 参数和模型选择，没有 `run_model`、`edit_image`、`search_models`、`cancel_prediction`，没有 `--help` / `--version`，且只读取 `REPLICATE_API_TOKEN` 和 `REPLICATE_MODEL_ALLOWLIST`。修复以及下文的全部功能都在 `main` 分支上（[CHANGELOG](CHANGELOG.md) 中的 *Unreleased*）。在新版本发布之前，请用以下两种方式之一代替 `npx` 运行服务器，其余步骤不变。
+>
+> **从源码运行**（Node.js 22+）：
+>
+> ```bash
+> git clone https://github.com/awkoy/replicate-flux-mcp.git
+> cd replicate-flux-mcp
+> npm ci
+> npm run build
+> ```
+>
+> ```json
+> {
+>   "mcpServers": {
+>     "replicate-flux-mcp": {
+>       "command": "node",
+>       "args": ["/absolute/path/to/replicate-flux-mcp/build/index.js"],
+>       "env": { "REPLICATE_API_TOKEN": "r8_your_token" }
+>     }
+>   }
+> }
+> ```
+>
+> **使用 Docker**（先在克隆的仓库中执行 `docker build -t replicate-flux-mcp .`）：
+>
+> ```json
+> {
+>   "mcpServers": {
+>     "replicate-flux-mcp": {
+>       "command": "docker",
+>       "args": ["run", "--rm", "-i", "-e", "REPLICATE_API_TOKEN", "replicate-flux-mcp"],
+>       "env": { "REPLICATE_API_TOKEN": "r8_your_token" }
+>     }
+>   }
+> }
+> ```
+<!-- END pre-release notice -->
 
 1. **安装 Node.js 22 或更高版本**（`node --version`）。
 2. **获取 Replicate API token**：[replicate.com/account/api-tokens](https://replicate.com/account/api-tokens)。每次生成都会向该账户计费，因此账户需要有余额或绑定支付方式（[billing](https://replicate.com/account/billing)）。
@@ -116,13 +156,21 @@ tool_timeout_sec = 300
 
 ### 可选设置
 
-可以在 token 旁边加入任意[环境变量](#环境变量)。例如保存生成的文件并更换默认图片模型：
+可以在 `env` 中 token 旁边加入任意[环境变量](#环境变量)。例如保存生成的文件并更换默认图片模型：
 
 ```json
-"env": {
-  "REPLICATE_API_TOKEN": "r8_your_token",
-  "REPLICATE_OUTPUT_DIR": "~/Pictures/replicate",
-  "REPLICATE_IMAGE_MODEL_ID": "black-forest-labs/flux-2-pro"
+{
+  "mcpServers": {
+    "replicate-flux-mcp": {
+      "command": "npx",
+      "args": ["-y", "replicate-flux-mcp"],
+      "env": {
+        "REPLICATE_API_TOKEN": "r8_your_token",
+        "REPLICATE_OUTPUT_DIR": "~/Pictures/replicate",
+        "REPLICATE_IMAGE_MODEL_ID": "black-forest-labs/flux-2-pro"
+      }
+    }
+  }
 }
 ```
 
@@ -139,7 +187,7 @@ npm run build
 
 ### 目录站点
 
-本服务器也收录在 [Smithery](https://smithery.ai/server/@awkoy/replicate-flux-mcp)（由 `smithery.yaml` 配置，只传入 API token）和 [Glama](https://glama.ai/mcp/servers/ss8n1knen8)。
+本服务器收录在 [Glama](https://glama.ai/mcp/servers/ss8n1knen8)。仓库中还有供 Smithery 部署使用的 `smithery.yaml`，它只传入 API token。
 
 ## 工具
 
@@ -221,7 +269,7 @@ npm run build
   num_variants?: number;                  // 2-10，默认 4
   prompt_variations?: string[];           // 修饰语，每个变体一个，例如 ["in watercolor style", "as an oil painting"]
   variation_mode?: "append" | "replace";  // 默认 "append"："<prompt> <修饰语>"；"replace"：只用修饰语
-  seed?: number;                          // 基础种子：第 i 个变体（从 0 计）使用 seed + i
+  seed?: number;                          // 基础种子：variant_index 为 n 的变体使用 seed + n - 1
   // 另有 model_id、go_fast、megapixels、aspect_ratio、output_format、output_quality、
   // num_inference_steps、disable_safety_checker、support_image_mcp_response_type，含义同 generate_image
 }
@@ -335,7 +383,13 @@ npm run build
 }
 ```
 
-调用会等待 prediction 完成。`"url"` 时文件输出以 URL 返回；`"both"` 时图片文件同时内联返回、SVG 文件以标记返回；`"base64"` 只内联返回而不附 URL。文本和 JSON 输出以文本返回。
+调用会等待 prediction 完成。文件输出按 `return_as` 返回：
+
+- `"url"`：每个文件都以 URL 返回。
+- `"both"`：每个文件都以 URL 返回；图片文件另外内联返回，SVG 文件另外以标记返回。
+- `"base64"`：图片文件内联返回、SVG 文件以标记返回，不附 URL；其他文件（视频、音频等）返回一行文字，注明其类型和 URL。
+
+文本和 JSON 输出以文本返回。
 
 如需限制可运行的模型，请设置 `REPLICATE_MODEL_ALLOWLIST`（见[环境变量](#环境变量)）。
 
@@ -375,7 +429,7 @@ npm run build
 | `REPLICATE_MODEL_ALLOWLIST` | 否 | 逗号分隔的 `owner/name` 列表，限制 `run_replicate_model` 可运行的模型，匹配时忽略 `:version` 部分。不设置：允许任意模型；设置为空：全部拒绝。仅在启动时读取一次。 |
 | `REPLICATE_OUTPUT_DIR` | 否 | 另存生成文件的目录。不设置或为空：关闭。见下文。 |
 
-`replicate-flux-mcp --help` 会列出同样的变量，`--version` 打印版本号，两者都不需要 token。其他任何参数都会以退出码 2 结束。
+`replicate-flux-mcp --help`（或 `-h`）会列出同样的变量，`--version`（或 `-v`）打印版本号，两者都不需要 token。只读取第一个参数：若它不是这四者之一，服务器会打印用法并以退出码 2 退出，不会启动。
 
 ### 保存生成的文件
 
@@ -453,7 +507,7 @@ npx @modelcontextprotocol/inspector -e REPLICATE_API_TOKEN=r8_your_token node bu
 
 （`npm run inspector` 做的是同一件事，但使用占位 token，在脚本或 Inspector 界面中填入真实 token 之前，工具调用都会失败。）
 
-测试全部使用模拟的 Replicate 客户端，不会调用 Replicate：包括与 v0.4.1 基线（`tests/fixtures/`）对比的接口检查、以 2025 年代客户端和 2026-07-28 客户端身份进行的 stdio 测试、新工具、基于 schema 的输入过滤、`REPLICATE_OUTPUT_DIR`、`create_prediction` 轮询、`--version` / `--help`（包括检查 `--help` 是否列出英文 README 中的每个环境变量）以及 `Fix:` 提示。GitHub Actions 在 Node 22 和 24 上运行 `npm ci --ignore-scripts`、`npm audit --omit=dev`、构建和测试，并构建 Docker 镜像做 `--version` 冒烟测试。
+测试全部使用模拟的 Replicate 客户端，不会调用 Replicate：包括与 SDK v2 迁移前记录的接口基线对比的检查（`tests/fixtures/tool-inputs.v0.4.1.json`，以当时 `package.json` 中的版本命名；0.4.1 从未发布到 npm）、以 2025 年代客户端和 2026-07-28 客户端身份进行的 stdio 测试、新工具、基于 schema 的输入过滤、`REPLICATE_OUTPUT_DIR`、`create_prediction` 轮询、`--version` / `--help`（包括检查 `--help` 是否列出英文 README 中的每个环境变量）以及 `Fix:` 提示。GitHub Actions 在 Node 22 和 24 上运行 `npm ci --ignore-scripts`、`npm audit --omit=dev`、构建和测试，并构建 Docker 镜像做 `--version` 冒烟测试。
 
 技术栈：[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) v2（`@modelcontextprotocol/server`）、[`replicate`](https://www.npmjs.com/package/replicate) 客户端、zod 4 和 TypeScript。服务器通过 stdio 同时支持 2025 年代的客户端（`initialize`）和 2026-07-28 协议修订版的客户端，不声明 `logging` capability，诊断信息输出到 stderr。从 SDK v1 版本升级的说明见 [UPGRADE.md](UPGRADE.md)。
 
@@ -462,7 +516,8 @@ npx @modelcontextprotocol/inspector -e REPLICATE_API_TOKEN=r8_your_token node bu
 原因已知时，工具错误末尾会有一行 `Fix:`，既给模型看，也给你看。服务器自身的消息输出到 stderr，大多数客户端会显示在 MCP 日志中。
 
 - **服务器无法启动**：客户端 `env` 中缺少 `REPLICATE_API_TOKEN`（日志会提示），或客户端使用的 Node.js 低于 22。图形界面客户端使用的 Node 可能与终端中的不同。
-- **缺少本文档中的某个工具**：`npx` 运行的是 npm 上的 0.4.0 版本，见文首说明。
+<!-- pre-release notice: delete this item together with the block under 快速开始 -->
+- **出现 `Output validation error … Expected string, received object at url`，或缺少本文档中的某个工具或选项**：`npx` 运行的是 npm 上的 0.4.0 版本，见[快速开始](#快速开始)下的说明。
 - **401 或 403**：token 错误或已撤销。新建一个并重启客户端。
 - **402 Payment Required**：Replicate 账户没有余额或支付方式，请在 [replicate.com/account/billing](https://replicate.com/account/billing) 添加。
 - **`model_id ... is not allowed`**：该模型不在对应工具的[内置列表](#模型)中。其他模型请用 `run_replicate_model`。
@@ -522,3 +577,10 @@ npx @modelcontextprotocol/inspector -e REPLICATE_API_TOKEN=r8_your_token node bu
 ## 许可证
 
 MIT，见 [LICENSE](LICENSE)。欢迎贡献：fork 仓库、新建分支、运行 `npm run build && npm test` 后提交 pull request；问题和功能建议请提交 [GitHub issue](https://github.com/awkoy/replicate-flux-mcp/issues)。作者：[Yaroslav Boiko](https://yaroslavboiko.com)。
+
+## 链接
+
+- [Model Context Protocol](https://modelcontextprotocol.io)
+- [Replicate 文档](https://replicate.com/docs)
+- [Replicate：免费试用模型](https://replicate.com/collections/try-for-free)
+- [Changelog](CHANGELOG.md) · [升级说明（UPGRADE.md）](UPGRADE.md)
