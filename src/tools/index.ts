@@ -155,4 +155,62 @@ export const registerAllTools = (server: McpServer) => {
     },
     registerGetModelSchemaTool
   );
+  registerNewTools(server);
 };
+
+const registerNewTools = (server: McpServer) => {
+  server.registerTool(
+    "search_models",
+    {
+      title: "Search Replicate models",
+      description:
+        "Search public Replicate models by what they do (e.g. 'remove background', 'upscale'). Returns 'owner/name' references to pass to get_model_schema and run_replicate_model.",
+      inputSchema: searchModelsSchema,
+      outputSchema: searchModelsOutputSchema,
+      annotations: externalReadAnnotations,
+    },
+    registerSearchModelsTool
+  );
+  server.registerTool(
+    "cancel_prediction",
+    {
+      title: "Cancel Prediction",
+      description:
+        "Cancel a running Replicate prediction by ID and return its resulting status. A prediction that already finished is left as it is.",
+      inputSchema: cancelPredictionSchema,
+      outputSchema: cancelPredictionOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        // Stops work that cannot be resumed; cancelling twice is harmless.
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    registerCancelPredictionTool
+  );
+  server.registerTool(
+    "edit_image",
+    {
+      title: "Edit Image",
+      description:
+        "Edit an existing image (https or data: URL) with a text instruction using an image-editing model (default Flux Kontext Pro).",
+      inputSchema: editImageSchema,
+      outputSchema: editImageOutputSchema,
+      annotations: externalWriteAnnotations,
+    },
+    registerEditImageTool
+  );
+};
+
+import {
+  cancelPredictionOutputSchema,
+  cancelPredictionSchema,
+  editImageOutputSchema,
+  editImageSchema,
+  searchModelsOutputSchema,
+  searchModelsSchema,
+} from "../types/newTools.js";
+import { registerSearchModelsTool } from "./searchModels.js";
+import { registerCancelPredictionTool } from "./cancelPrediction.js";
+import { registerEditImageTool } from "./editImage.js";

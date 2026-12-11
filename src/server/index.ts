@@ -30,6 +30,8 @@ export function createServer(): McpServer {
         "MCP server for Replicate models. Use generate_image / generate_svg " +
         "for text-to-image and text-to-SVG, run_replicate_model for any other " +
         "Replicate model (call get_model_schema first to learn its inputs). " +
+        "Use search_models to find a model, edit_image to change an existing " +
+        "image, cancel_prediction to stop a running prediction. " +
         "Errors end with a `Fix:` line that says how to correct the call. " +
         "Every generation is billed to the user's Replicate account: do not " +
         "repeat a call just to retry, check prediction_list first.",
