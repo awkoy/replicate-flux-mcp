@@ -113,6 +113,10 @@ const imageGenerationOutputShape = {
   aspect_ratio: z.string().describe("Aspect ratio of the generated image"),
   seed: z.number().int().optional().describe("Seed used for generation, if set"),
   saved_path: z.string().optional().describe("Absolute local path of the saved copy, when REPLICATE_OUTPUT_DIR is set"),
+  urls: z
+    .array(z.string().url())
+    .optional()
+    .describe("Every image URL, first one included; present only when the model returned more than one image (num_outputs > 1)"),
 };
 export const imageGenerationOutputSchema = z.object(imageGenerationOutputShape);
 
@@ -214,7 +218,8 @@ const runReplicateModelShape = {
   input: z
     .record(z.string(), z.unknown())
     .describe(
-      "Model input parameters. Call get_model_schema first if you don't know the shape."
+      "Model input parameters. Call get_model_schema first if you don't know the shape. " +
+        "A file input takes an https:// or data: URL, or file://<path> (the whole value, spaces as %20) for a local file inside REPLICATE_INPUT_DIR; when the server does not set REPLICATE_INPUT_DIR such a value is rejected instead of being sent as text."
     ),
   prefer_wait: z
     .number()
@@ -315,7 +320,9 @@ const runModelShape = {
   input: z
     .record(z.string(), z.unknown())
     .optional()
-    .describe("Input payload for the selected model"),
+    .describe(
+      "Input payload for the selected model. A file input takes an https:// or data: URL, or file://<path> (the whole value, spaces as %20) for a local file inside REPLICATE_INPUT_DIR; when the server does not set REPLICATE_INPUT_DIR such a value is rejected instead of being sent as text."
+    ),
 };
 export const runModelSchema = z.object(runModelShape);
 export type RunModelParams = z.infer<typeof runModelSchema>;

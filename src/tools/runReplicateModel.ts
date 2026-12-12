@@ -1,98 +1,52 @@
-import { replicate } from "../services/replicate.js";
+import {
+  runPrediction,
+  unfinishedRunResult,
+} from "../services/runPrediction.js";
 import { handleError } from "../utils/error.js";
-import { outputToBase64 } from "../utils/image.js";
 import type {
   CallToolResult,
   ServerContext,
 } from "@modelcontextprotocol/server";
-import type { FileOutput } from "replicate";
-import { CONFIG } from "../config/index.js";
 import { RunReplicateModelParams } from "../types/index.js";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
-
-const isFileOutput = (x: unknown): x is FileOutput =>
-  typeof x === "object" &&
-  x !== null &&
-  typeof (x as FileOutput).url === "function" &&
-  typeof (x as FileOutput).blob === "function";
-
-const guessMime = (url: string) => {
-  const lower = url.split("?")[0].toLowerCase();
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".webp")) return "image/webp";
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-  if (lower.endsWith(".svg")) return "image/svg+xml";
-  if (lower.endsWith(".gif")) return "image/gif";
-  return "application/octet-stream";
-};
-
-const isImageMime = (mime: string) => mime.startsWith("image/");
+import {
+  modelAllowlistError,
+  versionAllowlistError,
+} from "../utils/modelAllowlist.js";
+import { resolveModelRef } from "../utils/modelRef.js";
+import { outputToContent } from "../utils/outputContent.js";
+import { prepareInput } from "../utils/localFiles.js";
 
 export const registerRunReplicateModelTool = async (
   args: RunReplicateModelParams,
   ctx: ServerContext
 ): Promise<CallToolResult> => {
+  // The wait limit covers the whole call, lookup and uploads included.
+  const startedAt = Date.now();
   try {
-    const [ownerName] = args.model.split(":");
-    if (
-      CONFIG.modelAllowlistConfigured &&
-      !CONFIG.modelAllowlist.includes(ownerName)
-    ) {
-      const allowed =
-        CONFIG.modelAllowlist.length > 0
-          ? CONFIG.modelAllowlist.join(", ")
-          : "(none — REPLICATE_MODEL_ALLOWLIST is set but empty)";
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: `Model '${ownerName}' is not in REPLICATE_MODEL_ALLOWLIST. Allowed: ${allowed}`,
-          },
-        ],
-      };
-    }
+    const refused = modelAllowlistError(args.model);
+    if (refused) return refused;
+    const wrongVersion = await versionAllowlistError(args.model, ctx.mcpReq.signal);
+    if (wrongVersion) return wrongVersion;
 
-    const output = await replicate.run(args.model as `${string}/${string}`, {
+    const resolved = await resolveModelRef(args.model, ctx.mcpReq.signal);
+    if ("error" in resolved) return resolved.error;
+
+    // Waits at most REPLICATE_MAX_WAIT_SECONDS, then hands back the id.
+    const input = await prepareInput(args.input, ctx.mcpReq.signal);
+    const run = await runPrediction(resolved.ref, input, {
       signal: ctx.mcpReq.signal,
-      input: args.input,
-      wait: { mode: "block", timeout: args.prefer_wait },
+      preferWait: args.prefer_wait,
+      startedAt,
     });
+    const unfinished = unfinishedRunResult(run);
+    if (unfinished) return unfinished;
+    const output = run.output;
 
     const saved = await saveOutputs(output, "run_replicate_model");
-    const items = Array.isArray(output) ? output : [output];
-    const content: CallToolResult["content"] = [];
-
-    for (const item of items) {
-      if (isFileOutput(item)) {
-        const url = String(item.url());
-        if (args.return_as !== "base64") {
-          content.push({ type: "text", text: `Output URL: ${url}` });
-        }
-        if (args.return_as !== "url") {
-          const mimeType = guessMime(url);
-          if (mimeType === "image/svg+xml") {
-            const blob = await item.blob();
-            content.push({ type: "text", text: await blob.text() });
-          } else if (isImageMime(mimeType)) {
-            content.push({
-              type: "image",
-              data: await outputToBase64(item),
-              mimeType,
-            });
-          } else if (args.return_as === "base64") {
-            content.push({
-              type: "text",
-              text: `Non-image output (${mimeType}); base64 at ${url}`,
-            });
-          }
-        }
-      } else if (typeof item === "string") {
-        content.push({ type: "text", text: item });
-      } else {
-        content.push({ type: "text", text: JSON.stringify(item) });
-      }
-    }
+    const content = await outputToContent(output, args.return_as, {
+      concatenate: resolved.concatenate,
+    });
 
     content.push(...savedContent(saved));
 
@@ -100,6 +54,13 @@ export const registerRunReplicateModelTool = async (
       content.push({
         type: "text",
         text: "Model returned no output.",
+      });
+    }
+
+    if (resolved.autoVersion) {
+      content.push({
+        type: "text",
+        text: `Version: ${resolved.autoVersion} (latest version of ${args.model}, filled in automatically because none was given)`,
       });
     }
 

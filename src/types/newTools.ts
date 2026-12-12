@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { runReplicateModelSchema } from "./index.js";
 
 // search_models -------------------------------------------------------------
 
@@ -82,11 +83,12 @@ const editImageShape = {
     ),
   image: z
     .string()
-    .regex(/^(https:\/\/|data:image\/)/, {
-      message: "image must be an https:// URL or a data:image/... URL",
+    .regex(/^(https:\/\/|data:image\/|file:\/\/\S+$)/, {
+      message:
+        "image must be an https:// URL, a data:image/... URL or a file:// path",
     })
     .describe(
-      "Image to edit: a public https URL (e.g. a previous generate_image result) or a data:image/...;base64 URL"
+      "Image to edit: a public https URL (e.g. a previous generate_image result), a data:image/...;base64 URL, or file://<path> (spaces as %20) for a local file inside REPLICATE_INPUT_DIR (rejected when the server does not set it)"
     ),
   model_id: z
     .string()
@@ -143,5 +145,29 @@ const editImageOutputShape = {
     .array(z.string())
     .optional()
     .describe("Options that were not sent because the model does not accept them"),
+  saved_path: z
+    .string()
+    .optional()
+    .describe("Absolute local path of the saved copy, when REPLICATE_OUTPUT_DIR is set"),
 };
 export const editImageOutputSchema = z.object(editImageOutputShape);
+
+// start_prediction ----------------------------------------------------------
+
+const startPredictionShape = {
+  // Same model reference and input rules as run_replicate_model.
+  model: runReplicateModelSchema.shape.model,
+  input: runReplicateModelSchema.shape.input,
+};
+export const startPredictionSchema = z.object(startPredictionShape);
+export type StartPredictionParams = z.infer<typeof startPredictionSchema>;
+
+const startPredictionOutputShape = {
+  id: z.string().describe("Prediction ID; pass it to get_prediction"),
+  status: z
+    .string()
+    .describe("Status right after creation, usually 'starting'"),
+  model: z.string().optional(),
+  created_at: z.string().optional(),
+};
+export const startPredictionOutputSchema = z.object(startPredictionOutputShape);

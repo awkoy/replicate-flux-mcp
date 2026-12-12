@@ -48,12 +48,19 @@ Environment:
   REPLICATE_IMAGE_MODEL_ID   default image model (built-in image allowlist only;
                              default black-forest-labs/flux-schnell)
   REPLICATE_SVG_MODEL_ID     default SVG model (default recraft-ai/recraft-v3-svg)
-  REPLICATE_MODEL_ALLOWLIST  comma-separated owner/name list gating run_replicate_model;
+  REPLICATE_MODEL_ALLOWLIST  comma-separated owner/name list gating run_replicate_model
+                             and start_prediction;
                              unset = any model, set but empty = none
   REPLICATE_EDIT_MODEL_ID    default model for edit_image
                              (default black-forest-labs/flux-kontext-pro)
   REPLICATE_OUTPUT_DIR       also save generated files to this directory;
                              unset = off (Replicate URLs expire after an hour)
+  REPLICATE_INPUT_DIR        let model inputs send local files from this directory
+                             as file://<path>; unset = off (files go to Replicate)
+  REPLICATE_INPUT_MAX_MB     per-file size limit for local input files
+                             (default 25, at most 100)
+  REPLICATE_MAX_WAIT_SECONDS how long run_replicate_model waits before returning the
+                             prediction id for get_prediction (default 50; 0 = no limit)
 
 Docs:
   README     ${CONFIG.serverUrl}#readme

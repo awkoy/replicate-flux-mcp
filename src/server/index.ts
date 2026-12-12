@@ -32,11 +32,15 @@ export function createServer(): McpServer {
         "Replicate model (call get_model_schema first to learn its inputs). " +
         "Use search_models to find a model, edit_image to change an existing " +
         "image, cancel_prediction to stop a running prediction. " +
+        "For long runs (video, music, cold starts) use start_prediction, then " +
+        "get_prediction with its id; run_replicate_model also hands back the " +
+        "id instead of the output if the model is not done in time. " +
         "Errors end with a `Fix:` line that says how to correct the call. " +
         "Every generation is billed to the user's Replicate account: do not " +
         "repeat a call just to retry, check prediction_list first. " +
         "Replicate output URLs expire after an hour; a `Saved to:` line " +
-        "means the file was also saved locally (REPLICATE_OUTPUT_DIR).",
+        "means the file was also saved locally (REPLICATE_OUTPUT_DIR). " +
+        "An input value that is exactly file://<path> sends a local file, only if REPLICATE_INPUT_DIR is set.",
       // Cache hints for 2026-07-28 clients (SEP-2549). The tool, prompt and
       // template lists only change with the process's environment, so a
       // client may keep them for five minutes; `private` because they depend
@@ -59,6 +63,7 @@ export function createServer(): McpServer {
 }
 
 export function startServer() {
+  if (CONFIG.inputDirError) throw new Error(CONFIG.inputDirError);
   const handle = serveStdio(() => {
     try {
       return createServer();
