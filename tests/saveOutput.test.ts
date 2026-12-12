@@ -146,6 +146,62 @@ describe("saving on", () => {
     expect(download).toHaveBeenCalledTimes(1);
   });
 
+  it("generate_image returns and saves every image when num_outputs > 1", async () => {
+    const urls = [0, 1, 2].map((i) => `https://replicate.delivery/abc/out-${i}.webp`);
+    replicateStub.run.mockResolvedValueOnce(urls.map((u, i) => fileOutput(u, "image/webp", `img-${i}`)));
+
+    const result = await client.callTool({
+      name: "generate_image",
+      arguments: { prompt: "fox", num_outputs: 3 },
+    });
+
+    expect(result.isError).toBeFalsy();
+    const structured = result.structuredContent as { url: string; urls: string[]; saved_path: string };
+    expect(structured.url).toBe(urls[0]);
+    expect(structured.urls).toEqual(urls);
+    const images = (result.content as Text[]).filter((c) => c.type === "image");
+    expect(images.map((c) => Buffer.from(c.data!, "base64").toString())).toEqual(["img-0", "img-1", "img-2"]);
+    for (const url of urls) expect(texts(result).join("\n")).toContain(url);
+    const files = await readdir(dir);
+    expect(files).toHaveLength(3);
+    const bodies = await Promise.all(files.map((f) => readFile(join(dir, f), "utf8")));
+    expect(bodies.sort()).toEqual(["img-0", "img-1", "img-2"]);
+    expect(await readFile(structured.saved_path, "utf8")).toBe("img-0");
+  });
+
+  it("edit_image saves the edited image", async () => {
+    replicateStub.models.get.mockResolvedValueOnce({
+      latest_version: {
+        openapi_schema: {
+          components: {
+            schemas: {
+              Input: {
+                properties: { prompt: { type: "string" }, input_image: { type: "string", format: "uri" } },
+              },
+            },
+          },
+        },
+      },
+    });
+    replicateStub.run.mockResolvedValueOnce(fileOutput("https://replicate.delivery/abc/edit.png", "image/png"));
+
+    const result = await client.callTool({
+      name: "edit_image",
+      arguments: { prompt: "make it blue", image: "https://example.com/in.png" },
+    });
+
+    expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+    const files = await readdir(dir);
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/-edit_image-.*\.png$/);
+    const saved = join(dir, files[0]);
+    expect(await readFile(saved, "utf8")).toBe(BYTES);
+    expect((result.structuredContent as { saved_path: string }).saved_path).toBe(saved);
+    expect(texts(result)).toContain(`Saved to: ${saved}`);
+    const image = (result.content as Text[]).find((c) => c.type === "image");
+    expect(Buffer.from(image!.data!, "base64").toString()).toBe(BYTES);
+  });
+
   it("saves when the inline image is turned off, with the requested format", async () => {
     replicateStub.run.mockResolvedValueOnce([
       fileOutput("https://replicate.delivery/y", "application/octet-stream"),

@@ -12,9 +12,9 @@ import { resolveMaxWaitMs } from "./maxWait.js";
 const require = createRequire(import.meta.url);
 const pkg = require("../../package.json") as { version: string };
 
-const imageModelId = (process.env.REPLICATE_IMAGE_MODEL_ID ??
+const imageModelId = (process.env.REPLICATE_IMAGE_MODEL_ID?.trim() ||
   "black-forest-labs/flux-schnell") as `${string}/${string}`;
-const svgModelId = (process.env.REPLICATE_SVG_MODEL_ID ??
+const svgModelId = (process.env.REPLICATE_SVG_MODEL_ID?.trim() ||
   "recraft-ai/recraft-v3-svg") as `${string}/${string}`;
 
 // Optional directory for saving generated files (Replicate output URLs expire

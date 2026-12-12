@@ -113,6 +113,10 @@ const imageGenerationOutputShape = {
   aspect_ratio: z.string().describe("Aspect ratio of the generated image"),
   seed: z.number().int().optional().describe("Seed used for generation, if set"),
   saved_path: z.string().optional().describe("Absolute local path of the saved copy, when REPLICATE_OUTPUT_DIR is set"),
+  urls: z
+    .array(z.string().url())
+    .optional()
+    .describe("Every image URL, first one included; present only when the model returned more than one image (num_outputs > 1)"),
 };
 export const imageGenerationOutputSchema = z.object(imageGenerationOutputShape);
 

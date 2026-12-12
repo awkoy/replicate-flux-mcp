@@ -145,6 +145,10 @@ const editImageOutputShape = {
     .array(z.string())
     .optional()
     .describe("Options that were not sent because the model does not accept them"),
+  saved_path: z
+    .string()
+    .optional()
+    .describe("Absolute local path of the saved copy, when REPLICATE_OUTPUT_DIR is set"),
 };
 export const editImageOutputSchema = z.object(editImageOutputShape);
 

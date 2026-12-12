@@ -197,9 +197,10 @@ npm run build
 | `generate_multiple_images` | 每个提示词生成一张图，1–10 个提示词并行 | ✓ | ✓ |
 | `generate_image_variants` | 同一提示词的 2–10 个变体（按种子或按提示词修饰语） | ✓ | ✓ |
 | `generate_svg` | 使用 Recraft V3 SVG 进行文生 SVG | ✓ | ✓ |
-| `edit_image` | 用文字指令编辑已有图片 | ✓ | — |
+| `edit_image` | 用文字指令编辑已有图片 | ✓ | ✓ |
 | `create_prediction` | 创建图片 prediction 并轮询约 50 秒 | — | — |
-| `get_prediction` | 查询单个 prediction 的状态和输出 | — | — |
+| `start_prediction` | 启动任意模型并立即返回 prediction id | ✓ | — |
+| `get_prediction` | 查询单个 prediction 的状态和输出 | — | ✓ |
 | `prediction_list` | 账户最近的 prediction | — | — |
 | `cancel_prediction` | 取消正在运行的 prediction | ✓ | — |
 | `search_models` | 按任务搜索 Replicate 公开模型 | ✓ | — |
@@ -231,7 +232,7 @@ npm run build
   seed?: number;                    // 整数，用于复现结果
   go_fast?: boolean;                // 默认 true（fp8 量化）；false 使用 bf16
   megapixels?: "1" | "0.25";        // 默认 "1"
-  num_outputs?: number;             // 1-4，默认 1（只返回第一张图）
+  num_outputs?: number;             // 1-4，默认 1；每张图都会返回并计费
   aspect_ratio?: string;            // "1:1"（默认）、"16:9"、"21:9"、"3:2"、"2:3"、"4:5"、"5:4"、"3:4"、"4:3"、"9:16"、"9:21"
   output_format?: "webp" | "jpg" | "png";  // 默认 "webp"
   output_quality?: number;          // 0-100，默认 80；png 忽略此项
@@ -241,7 +242,7 @@ npm run build
 }
 ```
 
-结构化输出：`{ url, prompt, format, aspect_ratio, seed?, saved_path? }`。
+结构化输出：`{ url, prompt, format, aspect_ratio, seed?, saved_path?, urls? }`。`num_outputs` 大于 1 时，`url` 和 `saved_path` 对应第一张图，`urls` 列出全部图片，每张图都有各自的 URL 行、内联图片和保存的文件。
 
 **参数与其他模型**：这些参数就是 flux-schnell 自己的输入，会原样发送给它。对于其他模型，服务器会在每个进程内向 Replicate 获取一次该模型的输入 schema，只发送模型声明过的参数，并丢弃超出其枚举或取值范围的值（此时使用模型自己的默认值）。`prompt` 总是会发送。若无法获取 schema，则按原样发送输入。
 
@@ -301,7 +302,7 @@ npm run build
 ```typescript
 {
   prompt: string;                          // 必填：编辑指令
-  image: string;                           // 必填：https:// URL（例如之前的生成结果）或 data:image/...;base64 URL
+  image: string;                           // 必填：https:// URL（例如之前的生成结果）、data:image/...;base64 URL，或 file://<path>（见“本地输入文件”）
   model_id?: string;                       // 编辑模型；默认 REPLICATE_EDIT_MODEL_ID 或 flux-kontext-pro
   aspect_ratio?: string;                   // 例如 "match_input_image"、"1:1"、"16:9"；省略则用模型默认值
   output_format?: "webp" | "jpg" | "png";  // 省略则用模型默认值
@@ -311,9 +312,9 @@ npm run build
 }
 ```
 
-模型未声明的选项会被跳过，并列在 `ignored_options` 中。模型 schema 不接受的值（超出枚举或范围）会被拒绝，并在 `Fix:` 行列出可接受的值。编辑后的图片不会保存到 `REPLICATE_OUTPUT_DIR`。
+模型未声明的选项会被跳过，并列在 `ignored_options` 中。模型 schema 不接受的值（超出枚举或范围）会被拒绝，并在 `Fix:` 行列出可接受的值。
 
-结构化输出：`{ url, prompt, model, image_field, format?, aspect_ratio?, seed?, ignored_options? }`。
+结构化输出：`{ url, prompt, model, image_field, format?, aspect_ratio?, seed?, ignored_options?, saved_path? }`。
 
 ### Prediction
 
@@ -321,13 +322,28 @@ npm run build
 
 使用与 `generate_image` 相同的参数（不含 `support_image_mcp_response_type`）创建图片 prediction，每 2 秒轮询一次，共 25 次（约 50 秒），以 JSON 返回 prediction。若仍在运行，结果会给出其 id 并提示用 `get_prediction` 继续查询；失败或被取消的 prediction 作为错误返回。适用于模型速度慢于客户端工具超时的情况。
 
+#### `start_prediction`
+
+启动任意 Replicate 模型并立即返回 prediction id，不等待输出。适用于会超过客户端工具超时的任务（视频、音乐、大模型、冷启动），之后用该 id 调用 `get_prediction`，直到 prediction 完成。
+
+```typescript
+{
+  model: string;                   // 必填："owner/name" 或 "owner/name:version"
+  input: Record<string, unknown>;  // 必填：模型输入
+}
+```
+
+模型引用、`REPLICATE_MODEL_ALLOWLIST` 和 `file://` 输入的规则与 [`run_replicate_model`](#run_replicate_model) 相同。
+
+结构化输出：`{ id, status, model?, created_at? }`。
+
 #### `get_prediction`
 
 ```typescript
 { predictionId: string }  // 必填
 ```
 
-以 JSON 返回 prediction，包括状态和输出 URL。
+先以 JSON 返回 prediction，再给出文字摘要：状态、输出 URL（每行一个）或错误，以及耗时。设置了 `REPLICATE_OUTPUT_DIR` 时，成功的 prediction 的文件会在首次查询时保存；之后对同一 id 的调用返回相同的路径。
 
 #### `prediction_list`
 
@@ -383,13 +399,19 @@ npm run build
 }
 ```
 
-调用会等待 prediction 完成。文件输出按 `return_as` 返回：
+**版本**：官方模型按名称运行。社区模型需要版本号，因此 `model` 未带版本时，服务器会查询该模型的最新版本并运行它，同时在结果中写明。查询结果按模型缓存十分钟。
+
+**等待**：调用最多等待 `REPLICATE_MAX_WAIT_SECONDS` 秒（默认 50）。若模型届时仍未完成，结果给出 prediction id 而不是输出，prediction 会继续运行（并计费）：请用 `get_prediction` 继续查询。预计耗时较长的任务请用 [`start_prediction`](#start_prediction)。
+
+**本地文件**：设置了 `REPLICATE_INPUT_DIR` 时，值为 `file://<path>` 的输入会被上传到 Replicate，并替换为上传后文件的 URL。见[本地输入文件](#本地输入文件)。
+
+文件输出按 `return_as` 返回：
 
 - `"url"`：每个文件都以 URL 返回。
 - `"both"`：每个文件都以 URL 返回；图片文件另外内联返回，SVG 文件另外以标记返回。
 - `"base64"`：图片文件内联返回、SVG 文件以标记返回，不附 URL；其他文件（视频、音频等）返回一行文字，注明其类型和 URL。
 
-文本和 JSON 输出以文本返回。
+内联图片仅限 PNG、JPEG、GIF 和 WebP。输出中任何位置的文件都会被找到，包括对象和嵌套列表内部。文本和 JSON 输出以文本返回；语言模型的输出（Replicate 以字符串片段列表返回）在模型 schema 如此标注时会拼接为一段文本。
 
 如需限制可运行的模型，请设置 `REPLICATE_MODEL_ALLOWLIST`（见[环境变量](#环境变量)）。
 
@@ -404,7 +426,7 @@ npm run build
 }
 ```
 
-`run_model` 不检查 `REPLICATE_MODEL_ALLOWLIST`；其他模型请用 `run_replicate_model`。
+`run_model` 不检查 `REPLICATE_MODEL_ALLOWLIST`，也没有等待上限；`file://` 输入的规则与 `run_replicate_model` 相同。其他模型请用 `run_replicate_model`。
 
 ## 模型
 
@@ -414,7 +436,7 @@ npm run build
 | 图片编辑（`edit_image`） | `black-forest-labs/flux-kontext-pro`、`black-forest-labs/flux-kontext-max`、`black-forest-labs/flux-2-pro`、`black-forest-labs/flux-2-flex`，以及 `REPLICATE_EDIT_MODEL_ID` 指定的模型 | `black-forest-labs/flux-kontext-pro` |
 | SVG（`generate_svg`） | `recraft-ai/recraft-v3-svg` | `recraft-ai/recraft-v3-svg` |
 | 仅 `run_model`，在上述之外 | `minimax/video-01`、`luma/reframe-video`、`topazlabs/video-upscale`、`topazlabs/image-upscale`、`szcho/codeformer`、`tencentarc/gfpgan` | — |
-| `run_replicate_model` | Replicate 上的任意模型，可用 `REPLICATE_MODEL_ALLOWLIST` 限制 | — |
+| `run_replicate_model`、`start_prediction` | Replicate 上的任意模型，可用 `REPLICATE_MODEL_ALLOWLIST` 限制 | — |
 
 不在列表中的模型会被这些工具拒绝，并给出允许的 id 列表。自动化测试使用的是模拟的 Replicate 客户端，因此各模型与通用图片参数的配合情况尚未在真实 API 上验证；flux-schnell 以外的模型只会收到其 schema 声明过的参数（见 [`generate_image`](#generate_image)）。
 
@@ -423,22 +445,35 @@ npm run build
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
 | `REPLICATE_API_TOKEN` | 是 | Replicate [API token](https://replicate.com/account/api-tokens)。缺少时服务器启动即退出。 |
-| `REPLICATE_IMAGE_MODEL_ID` | 否 | 图片生成工具的默认模型，必须在内置图片列表中；否则这些工具在未传 `model_id` 时会报错。默认 `black-forest-labs/flux-schnell`。 |
-| `REPLICATE_SVG_MODEL_ID` | 否 | `generate_svg` 的默认模型，必须在内置 SVG 列表中，目前该列表只有 `recraft-ai/recraft-v3-svg`。 |
+| `REPLICATE_IMAGE_MODEL_ID` | 否 | 图片生成工具的默认模型，必须在内置图片列表中；否则这些工具在未传 `model_id` 时会报错。空值或空白视为未设置。默认 `black-forest-labs/flux-schnell`。 |
+| `REPLICATE_SVG_MODEL_ID` | 否 | `generate_svg` 的默认模型，必须在内置 SVG 列表中，目前该列表只有 `recraft-ai/recraft-v3-svg`。空值或空白视为未设置。 |
 | `REPLICATE_EDIT_MODEL_ID` | 否 | `edit_image` 的默认模型。接受任意 `owner/name`，并与内置编辑模型一起被允许。默认 `black-forest-labs/flux-kontext-pro`。 |
-| `REPLICATE_MODEL_ALLOWLIST` | 否 | 逗号分隔的 `owner/name` 列表，限制 `run_replicate_model` 可运行的模型，匹配时忽略 `:version` 部分。不设置：允许任意模型；设置为空：全部拒绝。仅在启动时读取一次。 |
+| `REPLICATE_MODEL_ALLOWLIST` | 否 | 逗号分隔的 `owner/name` 列表，限制 `run_replicate_model` 和 `start_prediction` 可运行的模型，匹配时忽略 `:version` 部分。不设置：允许任意模型；设置为空：全部拒绝。仅在启动时读取一次。 |
 | `REPLICATE_OUTPUT_DIR` | 否 | 另存生成文件的目录。不设置或为空：关闭。见下文。 |
+| `REPLICATE_INPUT_DIR` | 否 | 允许模型输入以 `file://<path>` 发送本地文件的目录，必须是绝对路径。不设置：关闭。见[本地输入文件](#本地输入文件)。 |
+| `REPLICATE_INPUT_MAX_MB` | 否 | 每个本地输入文件的大小上限（MB）。默认 25，最大 100。 |
+| `REPLICATE_MAX_WAIT_SECONDS` | 否 | `run_replicate_model` 等待输出的最长时间，超过后返回 prediction id 供 `get_prediction` 查询。默认 50；`0` 表示不限时。 |
 
 `replicate-flux-mcp --help`（或 `-h`）会列出同样的变量，`--version`（或 `-v`）打印版本号，两者都不需要 token。只读取第一个参数：若它不是这四者之一，服务器会打印用法并以退出码 2 退出，不会启动。
 
 ### 保存生成的文件
 
-Replicate 会在 prediction 完成约一小时后删除输出文件。设置 `REPLICATE_OUTPUT_DIR` 后，`generate_image`、`generate_multiple_images`、`generate_image_variants`、`generate_svg`、`run_replicate_model` 和 `run_model` 会把每个输出文件另存到该目录（`edit_image` 和 `create_prediction` 不会）。
+Replicate 会在 prediction 完成约一小时后删除输出文件。设置 `REPLICATE_OUTPUT_DIR` 后，`generate_image`、`generate_multiple_images`、`generate_image_variants`、`generate_svg`、`edit_image`、`run_replicate_model` 和 `run_model` 会把每个输出文件另存到该目录，`get_prediction` 会在首次查询时保存成功的 prediction 的文件（`create_prediction` 和 `start_prediction` 不保存）。
 
 - 开头的 `~` 表示用户主目录；相对路径相对于服务器的工作目录解析，建议使用绝对路径。目录不存在时会自动创建。
 - 文件名为 `<timestamp>-<tool>-<random>.<ext>`，不会覆盖已有文件；提示词和输出 URL 中的内容都不会进入路径。
 - 只下载托管在 `replicate.delivery` 上的文件（或内联的 `data:` URI）。
 - 结果中会显示 `Saved to: <path>`，有结构化输出的工具还会带上 `saved_path`。保存失败只会附加一条说明，不会让调用失败，因为生成已经计费。
+
+### 本地输入文件
+
+默认关闭。设置 `REPLICATE_INPUT_DIR` 后，`run_replicate_model`、`start_prediction`、`run_model` 和 `edit_image` 接受 `file://<path>` 作为输入值。服务器通过 Replicate 的 Files API 上传该文件，并把上传后文件的 URL 发送给模型。Replicate 保留上传文件约 24 小时。
+
+- `REPLICATE_INPUT_DIR` 必须是绝对路径。`/`、用户主目录及其上级目录会被拒绝，因为此设置允许工具调用把该目录内的任何文件发送到 Replicate。
+- 标记必须是完整的值：`"image": "file:///data/in/photo.png"`。空格写作 `%20`。仅仅包含 `file://` 的值会作为文本发送。
+- 只读取目录内的普通文件。离开该目录的路径、指向目录外的符号链接以及有多个硬链接的文件都会被拒绝。
+- 超过 `REPLICATE_INPUT_MAX_MB` 的文件会被拒绝。一次调用最多发送 16 个文件。
+- 未设置 `REPLICATE_INPUT_DIR` 时，`file://<path>` 值会被拒绝并返回错误，而不是作为文本发送给模型。
 
 ## 资源
 

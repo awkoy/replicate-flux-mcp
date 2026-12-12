@@ -208,9 +208,10 @@ The server is listed on [Glama](https://glama.ai/mcp/servers/ss8n1knen8). The re
 | [`generate_multiple_images`](#generate_multiple_images) | One image per prompt, 1–10 prompts in parallel | ✓ | ✓ |
 | [`generate_image_variants`](#generate_image_variants) | 2–10 variants of one prompt, by seed or by prompt modifiers | ✓ | ✓ |
 | [`generate_svg`](#generate_svg) | Text-to-SVG with Recraft V3 SVG | ✓ | ✓ |
-| [`edit_image`](#edit_image) | Edit an existing image with a text instruction | ✓ | — |
+| [`edit_image`](#edit_image) | Edit an existing image with a text instruction | ✓ | ✓ |
 | [`create_prediction`](#create_prediction) | Start an image prediction and poll it for about 50 seconds | — | — |
-| [`get_prediction`](#get_prediction) | Status and output of one prediction | — | — |
+| [`start_prediction`](#start_prediction) | Start any model and return its prediction id at once | ✓ | — |
+| [`get_prediction`](#get_prediction) | Status and output of one prediction | — | ✓ |
 | [`prediction_list`](#prediction_list) | Recent predictions on the account | — | — |
 | [`cancel_prediction`](#cancel_prediction) | Cancel a running prediction | ✓ | — |
 | [`search_models`](#search_models) | Find public Replicate models for a task | ✓ | — |
@@ -242,7 +243,7 @@ Generates an image and waits for it.
   seed?: number;                    // integer, for reproducible output
   go_fast?: boolean;                // default true (fp8 quantized); false runs bf16
   megapixels?: "1" | "0.25";        // default "1"
-  num_outputs?: number;             // 1-4, default 1 (only the first image is returned)
+  num_outputs?: number;             // 1-4, default 1; every image is returned and billed
   aspect_ratio?: string;            // "1:1" (default), "16:9", "21:9", "3:2", "2:3", "4:5", "5:4", "3:4", "4:3", "9:16", "9:21"
   output_format?: "webp" | "jpg" | "png";  // default "webp"
   output_quality?: number;          // 0-100, default 80; ignored for png
@@ -252,7 +253,7 @@ Generates an image and waits for it.
 }
 ```
 
-Structured output: `{ url, prompt, format, aspect_ratio, seed?, saved_path? }`.
+Structured output: `{ url, prompt, format, aspect_ratio, seed?, saved_path?, urls? }`. With `num_outputs` above 1, `url` and `saved_path` describe the first image, `urls` lists all of them, and each image gets its own URL line, inline image and saved file.
 
 **Parameters and other models.** The parameters are flux-schnell's own inputs and are sent to it unchanged. For any other model the server fetches the model's input schema from Replicate once per process and sends only the parameters that model declares, dropping values outside its allowed enum or range (the model's default then applies). `prompt` is always sent. If the schema cannot be fetched, the input is sent as is.
 
@@ -312,7 +313,7 @@ Edits an existing image with a text instruction, such as *"make the sky stormy"*
 ```typescript
 {
   prompt: string;                          // required: the edit instruction
-  image: string;                           // required: an https:// URL (e.g. an earlier result) or a data:image/...;base64 URL
+  image: string;                           // required: an https:// URL (e.g. an earlier result), a data:image/...;base64 URL, or file://<path> (see Local input files)
   model_id?: string;                       // an editing model; default REPLICATE_EDIT_MODEL_ID or flux-kontext-pro
   aspect_ratio?: string;                   // e.g. "match_input_image", "1:1", "16:9"; omit for the model's default
   output_format?: "webp" | "jpg" | "png";  // omit for the model's default
@@ -322,9 +323,9 @@ Edits an existing image with a text instruction, such as *"make the sky stormy"*
 }
 ```
 
-An option the model does not declare is skipped and listed in `ignored_options`. A value the model's schema rejects (outside its enum or range) is refused with a `Fix:` line listing what it accepts. Edited images are not saved to `REPLICATE_OUTPUT_DIR`.
+An option the model does not declare is skipped and listed in `ignored_options`. A value the model's schema rejects (outside its enum or range) is refused with a `Fix:` line listing what it accepts.
 
-Structured output: `{ url, prompt, model, image_field, format?, aspect_ratio?, seed?, ignored_options? }`.
+Structured output: `{ url, prompt, model, image_field, format?, aspect_ratio?, seed?, ignored_options?, saved_path? }`.
 
 ### Predictions
 
@@ -332,13 +333,28 @@ Structured output: `{ url, prompt, model, image_field, format?, aspect_ratio?, s
 
 Starts an image prediction with the same parameters as `generate_image` (without `support_image_mcp_response_type`) and polls it every 2 seconds, 25 times (about 50 seconds). It returns the prediction as JSON. If the prediction is still running, the result gives its id and says to follow up with `get_prediction`; a failed or cancelled prediction is returned as an error. Useful when a model is too slow for the client's tool timeout.
 
+#### `start_prediction`
+
+Starts any Replicate model and returns the prediction id at once, without waiting for the output. Use it for runs that would outlast the client's tool timeout (video, music, large models, cold starts), then call `get_prediction` with the id until the prediction has finished.
+
+```typescript
+{
+  model: string;                   // required: "owner/name" or "owner/name:version"
+  input: Record<string, unknown>;  // required: the model's input
+}
+```
+
+The model reference, `REPLICATE_MODEL_ALLOWLIST` and `file://` inputs work as in [`run_replicate_model`](#run_replicate_model).
+
+Structured output: `{ id, status, model?, created_at? }`.
+
 #### `get_prediction`
 
 ```typescript
 { predictionId: string }  // required
 ```
 
-Returns the prediction as JSON, including its status and output URLs.
+Returns the prediction as JSON, then a plain-text summary: status, output URLs (one per line) or the error, and timing. With `REPLICATE_OUTPUT_DIR` set, the files of a succeeded prediction are saved the first time it is fetched; later calls for the same id report the same paths.
 
 #### `prediction_list`
 
@@ -394,13 +410,19 @@ Runs any model on Replicate with an input you build from its schema.
 }
 ```
 
-The call waits until the prediction finishes. File outputs are returned according to `return_as`:
+**Versions.** Official models run by name. A community model needs a version, so when `model` has none the server looks up the model's latest version, runs that and names it in the result. The lookup is cached for ten minutes per model.
+
+**Waiting.** The call waits for the output for at most `REPLICATE_MAX_WAIT_SECONDS` (default 50). If the model has not finished by then, the result gives the prediction id instead of the output and the prediction keeps running (and is billed): follow up with `get_prediction`. For runs you expect to be long, use [`start_prediction`](#start_prediction).
+
+**Local files.** With `REPLICATE_INPUT_DIR` set, an input value of `file://<path>` is uploaded to Replicate and replaced by the uploaded file's URL. See [Local input files](#local-input-files).
+
+File outputs are returned according to `return_as`:
 
 - `"url"`: every file as its URL.
 - `"both"`: every file as its URL; image files are also returned inline and SVG files as markup.
 - `"base64"`: image files inline and SVG files as markup, without the URL; any other file (video, audio, …) as a text line naming its type and URL.
 
-Text and JSON outputs are returned as text.
+Inline images are limited to PNG, JPEG, GIF and WebP. Files are found anywhere in the output, including inside objects and nested lists. Text and JSON outputs are returned as text; a language model's output, which Replicate delivers as a list of string pieces, is joined into one text when the model's schema marks it that way.
 
 To restrict which models it can run, set `REPLICATE_MODEL_ALLOWLIST` (see [Environment variables](#environment-variables)).
 
@@ -415,7 +437,7 @@ Runs a model from the server's built-in list (the image, SVG, video and image-re
 }
 ```
 
-`run_model` does not check `REPLICATE_MODEL_ALLOWLIST`; use `run_replicate_model` for anything else.
+`run_model` does not check `REPLICATE_MODEL_ALLOWLIST` and has no wait limit; `file://` inputs work as in `run_replicate_model`. Use `run_replicate_model` for anything else.
 
 ## Models
 
@@ -425,7 +447,7 @@ Runs a model from the server's built-in list (the image, SVG, video and image-re
 | Image editing (`edit_image`) | `black-forest-labs/flux-kontext-pro`, `black-forest-labs/flux-kontext-max`, `black-forest-labs/flux-2-pro`, `black-forest-labs/flux-2-flex`, plus the model set in `REPLICATE_EDIT_MODEL_ID` | `black-forest-labs/flux-kontext-pro` |
 | SVG (`generate_svg`) | `recraft-ai/recraft-v3-svg` | `recraft-ai/recraft-v3-svg` |
 | `run_model` only, in addition to the above | `minimax/video-01`, `luma/reframe-video`, `topazlabs/video-upscale`, `topazlabs/image-upscale`, `szcho/codeformer`, `tencentarc/gfpgan` | — |
-| `run_replicate_model` | Any model on Replicate, optionally limited by `REPLICATE_MODEL_ALLOWLIST` | — |
+| `run_replicate_model`, `start_prediction` | Any model on Replicate, optionally limited by `REPLICATE_MODEL_ALLOWLIST` | — |
 
 A model outside these lists is refused by the curated tools with the list of allowed ids. The automated tests run against a mocked Replicate client, so how well each listed model works with the shared image parameters has not been checked against the live API; models other than flux-schnell receive only the parameters their schema declares (see [`generate_image`](#generate_image)).
 
@@ -434,22 +456,35 @@ A model outside these lists is refused by the curated tools with the list of all
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `REPLICATE_API_TOKEN` | yes | Replicate [API token](https://replicate.com/account/api-tokens). The server exits at startup without it. |
-| `REPLICATE_IMAGE_MODEL_ID` | no | Default model for the image generation tools. Must be in the built-in image list; another value makes those tools fail until `model_id` is given. Default `black-forest-labs/flux-schnell`. |
-| `REPLICATE_SVG_MODEL_ID` | no | Default model for `generate_svg`. Must be in the built-in SVG list, which currently holds only `recraft-ai/recraft-v3-svg`. |
+| `REPLICATE_IMAGE_MODEL_ID` | no | Default model for the image generation tools. Must be in the built-in image list; another value makes those tools fail until `model_id` is given. Empty or blank counts as unset. Default `black-forest-labs/flux-schnell`. |
+| `REPLICATE_SVG_MODEL_ID` | no | Default model for `generate_svg`. Must be in the built-in SVG list, which currently holds only `recraft-ai/recraft-v3-svg`. Empty or blank counts as unset. |
 | `REPLICATE_EDIT_MODEL_ID` | no | Default model for `edit_image`. Any `owner/name` is accepted and becomes allowed next to the built-in editing models. Default `black-forest-labs/flux-kontext-pro`. |
-| `REPLICATE_MODEL_ALLOWLIST` | no | Comma-separated `owner/name` list of models `run_replicate_model` may run, matched without the `:version` part. Unset: any model. Set but empty: none. Read once at startup. |
+| `REPLICATE_MODEL_ALLOWLIST` | no | Comma-separated `owner/name` list of models `run_replicate_model` and `start_prediction` may run, matched without the `:version` part. Unset: any model. Set but empty: none. Read once at startup. |
 | `REPLICATE_OUTPUT_DIR` | no | Directory where generated files are also saved. Unset or empty: off. See below. |
+| `REPLICATE_INPUT_DIR` | no | Directory from which model inputs may send local files as `file://<path>`. Must be an absolute path. Unset: off. See [Local input files](#local-input-files). |
+| `REPLICATE_INPUT_MAX_MB` | no | Size limit per local input file, in MB. Default 25, at most 100. |
+| `REPLICATE_MAX_WAIT_SECONDS` | no | How long `run_replicate_model` waits for the output before it returns the prediction id for `get_prediction`. Default 50; `0` waits without a limit. |
 
 `replicate-flux-mcp --help` (or `-h`) lists the same variables and `--version` (or `-v`) prints the version; neither needs a token. Only the first argument is read: if it is anything other than these four, the server prints usage and exits with code 2 without starting.
 
 ### Saving generated files
 
-Replicate deletes output files about an hour after a prediction. With `REPLICATE_OUTPUT_DIR` set, `generate_image`, `generate_multiple_images`, `generate_image_variants`, `generate_svg`, `run_replicate_model` and `run_model` also write each output file to that directory (`edit_image` and `create_prediction` do not).
+Replicate deletes output files about an hour after a prediction. With `REPLICATE_OUTPUT_DIR` set, `generate_image`, `generate_multiple_images`, `generate_image_variants`, `generate_svg`, `edit_image`, `run_replicate_model` and `run_model` also write each output file to that directory, and `get_prediction` saves the files of a succeeded prediction the first time it is fetched (`create_prediction` and `start_prediction` do not save).
 
 - A leading `~` means the home directory; a relative path is resolved against the server's working directory, so prefer an absolute path. The directory is created if needed.
 - Files are named `<timestamp>-<tool>-<random>.<ext>` and never overwrite an existing file. Nothing from the prompt or the output URL becomes part of the path.
 - Only files hosted on `replicate.delivery` (or inline `data:` URIs) are downloaded.
 - The result shows `Saved to: <path>` and, for tools with structured output, `saved_path`. A failed save adds a note instead and does not fail the call, since the generation has already been billed.
+
+### Local input files
+
+Off by default. With `REPLICATE_INPUT_DIR` set, `run_replicate_model`, `start_prediction`, `run_model` and `edit_image` accept `file://<path>` as an input value. The server uploads that file to Replicate through its Files API and sends the model the uploaded file's URL. Replicate keeps uploaded files for about 24 hours.
+
+- `REPLICATE_INPUT_DIR` must be an absolute path. `/`, the home directory and the directories above it are refused, because the setting lets a tool call send any file inside the directory to Replicate.
+- The marker must be the whole value: `"image": "file:///data/in/photo.png"`. Write spaces as `%20`. A value that merely contains `file://` is sent as text.
+- Only regular files inside the directory are read. Paths that leave it, symlinks that point outside it and files with more than one hard link are refused.
+- A file larger than `REPLICATE_INPUT_MAX_MB` is refused. One call may send at most 16 files.
+- Without `REPLICATE_INPUT_DIR`, a `file://<path>` value is refused with an error instead of being sent to the model as text.
 
 ## Resources
 

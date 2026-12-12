@@ -5,6 +5,8 @@ import type {
   ServerContext,
 } from "@modelcontextprotocol/server";
 import { mimeFor } from "../utils/image.js";
+import { formatFromUrl } from "../utils/modelInput.js";
+import { saveOutput, savedContent, savedField } from "../utils/saveOutput.js";
 import { resolveEditModelId } from "../utils/editModels.js";
 import type { EditImageParams } from "../types/newTools.js";
 import { loadLocalFiles, uploadLocalFiles } from "../utils/localFiles.js";
@@ -212,6 +214,9 @@ export const registerEditImageTool = async (
     if (!url) {
       throw new Error(`${modelId} returned no image.`);
     }
+    const saved = await saveOutput(item, "edit_image", {
+      format: formatFromUrl(url) ?? input.output_format,
+    });
 
     const structuredContent = {
       url,
@@ -222,10 +227,12 @@ export const registerEditImageTool = async (
       ...(input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}),
       ...(input.seed !== undefined ? { seed: input.seed } : {}),
       ...(ignored.length ? { ignored_options: ignored } : {}),
+      ...savedField(saved),
     };
 
     const content: CallToolResult["content"] = [
       { type: "text", text: `Edited image URL: ${url}` },
+      ...savedContent(saved),
     ];
     if (input.support_image_mcp_response_type !== false) {
       const blob =

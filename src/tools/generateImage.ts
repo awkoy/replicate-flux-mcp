@@ -5,6 +5,7 @@ import type {
   CallToolResult,
   ServerContext,
 } from "@modelcontextprotocol/server";
+import type { FileOutput } from "replicate";
 import { mimeFor, outputToBase64 } from "../utils/image.js";
 import { resolveImageModelId } from "../utils/model.js";
 import { saveOutput, savedContent, savedField } from "../utils/saveOutput.js";
@@ -23,15 +24,28 @@ export const registerGenerateImageTool = async (
   try {
     const modelId = resolveImageModelId(model_id);
     const fitInput = await getModelInputAdapter(modelId);
-    const output = firstFileOutput(
-      await replicate.run(modelId, {
-        signal: ctx.mcpReq.signal,
-        input: fitInput(predictionInput),
-      })
+    const raw = await replicate.run(modelId, {
+      signal: ctx.mcpReq.signal,
+      input: fitInput(predictionInput),
+    });
+    // num_outputs > 1 is billed per image, so every image is returned.
+    const outputs = (Array.isArray(raw) ? raw : [raw]).filter(
+      (item): item is FileOutput =>
+        typeof (item as FileOutput | undefined)?.url === "function"
     );
+    const output = outputs[0] ?? firstFileOutput(raw);
+    const extra = outputs.slice(1);
     const imageUrl = String(output.url());
+    const extraUrls = extra.map((item) => String(item.url()));
     const format = formatFromUrl(imageUrl) ?? input.output_format;
     const saved = await saveOutput(output, "generate_image", { format });
+    const extraSaved = await Promise.all(
+      extra.map((item, i) =>
+        saveOutput(item, "generate_image", {
+          format: formatFromUrl(extraUrls[i]) ?? input.output_format,
+        })
+      )
+    );
     const supportsImageContent = support_image_mcp_response_type !== false;
 
     const structuredContent = {
@@ -41,6 +55,7 @@ export const registerGenerateImageTool = async (
       aspect_ratio: input.aspect_ratio,
       ...(input.seed !== undefined ? { seed: input.seed } : {}),
       ...savedField(saved),
+      ...(extra.length ? { urls: [imageUrl, ...extraUrls] } : {}),
     };
 
     const content: CallToolResult["content"] = [
@@ -53,6 +68,19 @@ export const registerGenerateImageTool = async (
         data: await outputToBase64(output),
         mimeType: mimeFor(format),
       });
+    }
+    for (const [i, item] of extra.entries()) {
+      content.push(
+        { type: "text", text: `Generated image ${i + 2} URL: ${extraUrls[i]}` },
+        ...savedContent(extraSaved[i])
+      );
+      if (supportsImageContent) {
+        content.push({
+          type: "image",
+          data: await outputToBase64(item),
+          mimeType: mimeFor(formatFromUrl(extraUrls[i]) ?? format),
+        });
+      }
     }
     content.push({
       type: "text",
