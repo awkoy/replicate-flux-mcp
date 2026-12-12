@@ -5,7 +5,10 @@ import type {
 import { createPrediction } from "../services/runPrediction.js";
 import type { StartPredictionParams } from "../types/newTools.js";
 import { handleError } from "../utils/error.js";
-import { modelAllowlistError } from "../utils/modelAllowlist.js";
+import {
+  modelAllowlistError,
+  versionAllowlistError,
+} from "../utils/modelAllowlist.js";
 import { resolveModelRef } from "../utils/modelRef.js";
 import { prepareInput } from "../utils/localFiles.js";
 import { followUpText } from "../utils/predictionText.js";
@@ -21,6 +24,8 @@ export const registerStartPredictionTool = async (
   try {
     const refused = modelAllowlistError(model);
     if (refused) return refused;
+    const wrongVersion = await versionAllowlistError(model, ctx.mcpReq.signal);
+    if (wrongVersion) return wrongVersion;
 
     // Same reference and input handling as run_replicate_model: community
     // models get their latest version, file:// inputs are uploaded.

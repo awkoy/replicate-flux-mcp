@@ -182,11 +182,7 @@ export const registerEditImageTool = async (
       );
     }
 
-    const image = await uploadLocalFiles(localImage, signal);
-    const predictionInput: Obj = {
-      prompt: input.prompt,
-      [imageField]: isArray(properties[imageField]) ? [image] : image,
-    };
+    const predictionInput: Obj = { prompt: input.prompt };
     const ignored: string[] = [];
     for (const field of OPTION_FIELDS) {
       const value = input[field];
@@ -199,6 +195,9 @@ export const registerEditImageTool = async (
       checkOption(field, value, prop, components, modelId);
       predictionInput[field] = value;
     }
+    // Uploaded only once every option passed, so a refused call sends no file.
+    const image = await uploadLocalFiles(localImage, signal);
+    predictionInput[imageField] = isArray(properties[imageField]) ? [image] : image;
 
     const output = (await replicate.run(modelId, {
       signal,

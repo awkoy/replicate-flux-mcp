@@ -215,7 +215,7 @@ npm run build
 - **内联图片**：图片类工具在返回 URL 的同时，以 MCP image content 返回图片本身。若客户端无法显示图片内容，请设置 `support_image_mcp_response_type: false`。
 - **结构化输出**：标记 ✓ 的工具返回符合其 `outputSchema` 的 `structuredContent`，客户端无需解析文本即可读取 URL 和元数据。
 - **错误**以 `isError: true` 的工具结果返回。Replicate 的 HTTP 错误（401/403、402、404、409、422、429、5xx）以及被拒绝的 `model_id` 会在末尾附带一行 `Fix:`，说明重试前需要改什么。
-- **取消**：取消工具调用会中止正在进行的 Replicate 请求；`create_prediction` 还会在 Replicate 上取消对应的 prediction。
+- **取消**：取消工具调用会中止正在进行的 Replicate 请求。`create_prediction`、`run_replicate_model` 和 `start_prediction` 会让创建 prediction 的请求先完成（以免丢失 id），然后在 Replicate 上取消该 prediction。
 - **进度**：当客户端传入 `progressToken` 时，`generate_multiple_images` 和 `generate_image_variants` 会发送 `notifications/progress`。
 - **注解**：`get_prediction`、`prediction_list`、`get_model_schema` 和 `search_models` 标记为只读；`cancel_prediction` 标记为破坏性操作；其余工具会创建计费的 prediction。
 
@@ -343,7 +343,7 @@ npm run build
 { predictionId: string }  // 必填
 ```
 
-先以 JSON 返回 prediction，再给出文字摘要：状态、输出 URL（每行一个）或错误，以及耗时。设置了 `REPLICATE_OUTPUT_DIR` 时，成功的 prediction 的文件会在首次查询时保存；之后对同一 id 的调用返回相同的路径。
+先以 JSON 返回 prediction，再给出文字摘要：状态、输出 URL（每行一个）或错误，以及耗时。设置了 `REPLICATE_OUTPUT_DIR` 时，成功的 prediction 的文件会在首次查询时保存；之后对同一 id 的调用返回相同的路径。保存失败时，下次调用会重试。
 
 #### `prediction_list`
 
@@ -394,14 +394,14 @@ npm run build
 {
   model: string;                          // 必填："owner/name" 或 "owner/name:version"
   input: Record<string, unknown>;         // 必填：模型输入
-  prefer_wait?: number;                   // 1-60，默认 60：Replicate 保持首个请求等待的秒数
+  prefer_wait?: number;                   // 1-60，默认 60：Replicate 保持首个请求等待的秒数；不超过下述等待上限
   return_as?: "url" | "base64" | "both";  // 默认 "url"
 }
 ```
 
 **版本**：官方模型按名称运行。社区模型需要版本号，因此 `model` 未带版本时，服务器会查询该模型的最新版本并运行它，同时在结果中写明。查询结果按模型缓存十分钟。
 
-**等待**：调用最多等待 `REPLICATE_MAX_WAIT_SECONDS` 秒（默认 50）。若模型届时仍未完成，结果给出 prediction id 而不是输出，prediction 会继续运行（并计费）：请用 `get_prediction` 继续查询。预计耗时较长的任务请用 [`start_prediction`](#start_prediction)。
+**等待**：调用最多等待 `REPLICATE_MAX_WAIT_SECONDS` 秒（默认 50），从调用开始计时，包含版本查询和文件上传。默认值低于多数客户端 60 秒的工具超时；如果调高了客户端超时，也请调高此值（或设为 `0`），否则调用仍会在 50 秒后返回 id。若模型届时仍未完成，结果给出 prediction id 而不是输出，prediction 会继续运行（并计费）：请用 `get_prediction` 继续查询。预计耗时较长的任务请用 [`start_prediction`](#start_prediction)。
 
 **本地文件**：设置了 `REPLICATE_INPUT_DIR` 时，值为 `file://<path>` 的输入会被上传到 Replicate，并替换为上传后文件的 URL。见[本地输入文件](#本地输入文件)。
 
@@ -413,7 +413,7 @@ npm run build
 
 内联图片仅限 PNG、JPEG、GIF 和 WebP。输出中任何位置的文件都会被找到，包括对象和嵌套列表内部。文本和 JSON 输出以文本返回；语言模型的输出（Replicate 以字符串片段列表返回）在模型 schema 如此标注时会拼接为一段文本。
 
-如需限制可运行的模型，请设置 `REPLICATE_MODEL_ALLOWLIST`（见[环境变量](#环境变量)）。
+如需限制可运行的模型，请设置 `REPLICATE_MODEL_ALLOWLIST`（见[环境变量](#环境变量)）。设置了白名单时，显式给出的版本会先向 Replicate 核对，不属于该模型则拒绝。
 
 #### `run_model`
 
@@ -450,7 +450,7 @@ npm run build
 | `REPLICATE_EDIT_MODEL_ID` | 否 | `edit_image` 的默认模型。接受任意 `owner/name`，并与内置编辑模型一起被允许。默认 `black-forest-labs/flux-kontext-pro`。 |
 | `REPLICATE_MODEL_ALLOWLIST` | 否 | 逗号分隔的 `owner/name` 列表，限制 `run_replicate_model` 和 `start_prediction` 可运行的模型，匹配时忽略 `:version` 部分。不设置：允许任意模型；设置为空：全部拒绝。仅在启动时读取一次。 |
 | `REPLICATE_OUTPUT_DIR` | 否 | 另存生成文件的目录。不设置或为空：关闭。见下文。 |
-| `REPLICATE_INPUT_DIR` | 否 | 允许模型输入以 `file://<path>` 发送本地文件的目录，必须是绝对路径。不设置：关闭。见[本地输入文件](#本地输入文件)。 |
+| `REPLICATE_INPUT_DIR` | 否 | 允许模型输入以 `file://<path>` 发送本地文件的目录，必须是绝对路径或以 `~/` 开头。不设置：关闭。见[本地输入文件](#本地输入文件)。 |
 | `REPLICATE_INPUT_MAX_MB` | 否 | 每个本地输入文件的大小上限（MB）。默认 25，最大 100。 |
 | `REPLICATE_MAX_WAIT_SECONDS` | 否 | `run_replicate_model` 等待输出的最长时间，超过后返回 prediction id 供 `get_prediction` 查询。默认 50；`0` 表示不限时。 |
 
@@ -469,10 +469,11 @@ Replicate 会在 prediction 完成约一小时后删除输出文件。设置 `RE
 
 默认关闭。设置 `REPLICATE_INPUT_DIR` 后，`run_replicate_model`、`start_prediction`、`run_model` 和 `edit_image` 接受 `file://<path>` 作为输入值。服务器通过 Replicate 的 Files API 上传该文件，并把上传后文件的 URL 发送给模型。Replicate 保留上传文件约 24 小时。
 
-- `REPLICATE_INPUT_DIR` 必须是绝对路径。`/`、用户主目录及其上级目录会被拒绝，因为此设置允许工具调用把该目录内的任何文件发送到 Replicate。
+- `REPLICATE_INPUT_DIR` 必须是绝对路径或以 `~/` 开头。`/`、用户主目录及其上级目录会被拒绝，因为此设置允许工具调用把该目录内的任何文件发送到 Replicate。
 - 标记必须是完整的值：`"image": "file:///data/in/photo.png"`。空格写作 `%20`。仅仅包含 `file://` 的值会作为文本发送。
 - 只读取目录内的普通文件。离开该目录的路径、指向目录外的符号链接以及有多个硬链接的文件都会被拒绝。
 - 超过 `REPLICATE_INPUT_MAX_MB` 的文件会被拒绝。一次调用最多发送 16 个文件。
+- 如果在部分文件已上传后，上传或 prediction 请求失败，这些文件会留在你的 Replicate 账户中，直到 Replicate 将其删除。
 - 未设置 `REPLICATE_INPUT_DIR` 时，`file://<path>` 值会被拒绝并返回错误，而不是作为文本发送给模型。
 
 ## 资源

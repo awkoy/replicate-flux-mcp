@@ -9,7 +9,10 @@ import type {
 } from "@modelcontextprotocol/server";
 import { RunReplicateModelParams } from "../types/index.js";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
-import { modelAllowlistError } from "../utils/modelAllowlist.js";
+import {
+  modelAllowlistError,
+  versionAllowlistError,
+} from "../utils/modelAllowlist.js";
 import { resolveModelRef } from "../utils/modelRef.js";
 import { outputToContent } from "../utils/outputContent.js";
 import { prepareInput } from "../utils/localFiles.js";
@@ -18,9 +21,13 @@ export const registerRunReplicateModelTool = async (
   args: RunReplicateModelParams,
   ctx: ServerContext
 ): Promise<CallToolResult> => {
+  // The wait limit covers the whole call, lookup and uploads included.
+  const startedAt = Date.now();
   try {
     const refused = modelAllowlistError(args.model);
     if (refused) return refused;
+    const wrongVersion = await versionAllowlistError(args.model, ctx.mcpReq.signal);
+    if (wrongVersion) return wrongVersion;
 
     const resolved = await resolveModelRef(args.model, ctx.mcpReq.signal);
     if ("error" in resolved) return resolved.error;
@@ -30,6 +37,7 @@ export const registerRunReplicateModelTool = async (
     const run = await runPrediction(resolved.ref, input, {
       signal: ctx.mcpReq.signal,
       preferWait: args.prefer_wait,
+      startedAt,
     });
     const unfinished = unfinishedRunResult(run);
     if (unfinished) return unfinished;

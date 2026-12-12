@@ -162,6 +162,7 @@ command = "npx"
 args = ["-y", "replicate-flux-mcp"]
 env = { REPLICATE_API_TOKEN = "r8_your_token" }
 # Generations often take longer than Codex's default 60-second tool timeout.
+# For run_replicate_model also raise REPLICATE_MAX_WAIT_SECONDS (default 50), or it returns an id after 50 s.
 tool_timeout_sec = 300
 ```
 
@@ -226,7 +227,7 @@ Common behaviour:
 - **Inline images.** The image tools return the picture itself as MCP image content next to its URL. Set `support_image_mcp_response_type: false` if your client cannot display image content.
 - **Structured output.** Tools marked ✓ return `structuredContent` matching a declared `outputSchema`, so a client can read URLs and metadata without parsing text.
 - **Errors** are tool results with `isError: true`. Replicate HTTP errors (401/403, 402, 404, 409, 422, 429, 5xx) and refused `model_id` values end with a `Fix:` line saying what to change before retrying.
-- **Cancellation.** Cancelling a tool call aborts the pending Replicate request. `create_prediction` also cancels its prediction on Replicate.
+- **Cancellation.** Cancelling a tool call aborts the pending Replicate request. `create_prediction`, `run_replicate_model` and `start_prediction` let the request that creates the prediction finish, so the id is not lost, and then cancel the prediction on Replicate.
 - **Progress.** `generate_multiple_images` and `generate_image_variants` send `notifications/progress` when the client passes a `progressToken`.
 - **Annotations.** `get_prediction`, `prediction_list`, `get_model_schema` and `search_models` are marked read-only; `cancel_prediction` is marked destructive; the rest create predictions, which are billed.
 
@@ -354,7 +355,7 @@ Structured output: `{ id, status, model?, created_at? }`.
 { predictionId: string }  // required
 ```
 
-Returns the prediction as JSON, then a plain-text summary: status, output URLs (one per line) or the error, and timing. With `REPLICATE_OUTPUT_DIR` set, the files of a succeeded prediction are saved the first time it is fetched; later calls for the same id report the same paths.
+Returns the prediction as JSON, then a plain-text summary: status, output URLs (one per line) or the error, and timing. With `REPLICATE_OUTPUT_DIR` set, the files of a succeeded prediction are saved the first time it is fetched; later calls for the same id report the same paths. A save that failed is tried again on the next call.
 
 #### `prediction_list`
 
@@ -405,14 +406,14 @@ Runs any model on Replicate with an input you build from its schema.
 {
   model: string;                          // required: "owner/name" or "owner/name:version"
   input: Record<string, unknown>;         // required: the model's input
-  prefer_wait?: number;                   // 1-60, default 60: seconds Replicate holds the first request open
+  prefer_wait?: number;                   // 1-60, default 60: seconds Replicate holds the first request open; capped by the wait limit below
   return_as?: "url" | "base64" | "both";  // default "url"
 }
 ```
 
 **Versions.** Official models run by name. A community model needs a version, so when `model` has none the server looks up the model's latest version, runs that and names it in the result. The lookup is cached for ten minutes per model.
 
-**Waiting.** The call waits for the output for at most `REPLICATE_MAX_WAIT_SECONDS` (default 50). If the model has not finished by then, the result gives the prediction id instead of the output and the prediction keeps running (and is billed): follow up with `get_prediction`. For runs you expect to be long, use [`start_prediction`](#start_prediction).
+**Waiting.** The call waits for the output for at most `REPLICATE_MAX_WAIT_SECONDS` (default 50), counted from the start of the call, so the version lookup and file uploads are included. The default stays under the 60-second tool timeout most clients use; if you raise the client's timeout, raise this too (or set `0`), otherwise the call still returns an id after 50 seconds. If the model has not finished by then, the result gives the prediction id instead of the output and the prediction keeps running (and is billed): follow up with `get_prediction`. For runs you expect to be long, use [`start_prediction`](#start_prediction).
 
 **Local files.** With `REPLICATE_INPUT_DIR` set, an input value of `file://<path>` is uploaded to Replicate and replaced by the uploaded file's URL. See [Local input files](#local-input-files).
 
@@ -424,7 +425,7 @@ File outputs are returned according to `return_as`:
 
 Inline images are limited to PNG, JPEG, GIF and WebP. Files are found anywhere in the output, including inside objects and nested lists. Text and JSON outputs are returned as text; a language model's output, which Replicate delivers as a list of string pieces, is joined into one text when the model's schema marks it that way.
 
-To restrict which models it can run, set `REPLICATE_MODEL_ALLOWLIST` (see [Environment variables](#environment-variables)).
+To restrict which models it can run, set `REPLICATE_MODEL_ALLOWLIST` (see [Environment variables](#environment-variables)). With the allowlist set, an explicit version is checked against Replicate first and refused unless it belongs to the named model.
 
 #### `run_model`
 
@@ -461,7 +462,7 @@ A model outside these lists is refused by the curated tools with the list of all
 | `REPLICATE_EDIT_MODEL_ID` | no | Default model for `edit_image`. Any `owner/name` is accepted and becomes allowed next to the built-in editing models. Default `black-forest-labs/flux-kontext-pro`. |
 | `REPLICATE_MODEL_ALLOWLIST` | no | Comma-separated `owner/name` list of models `run_replicate_model` and `start_prediction` may run, matched without the `:version` part. Unset: any model. Set but empty: none. Read once at startup. |
 | `REPLICATE_OUTPUT_DIR` | no | Directory where generated files are also saved. Unset or empty: off. See below. |
-| `REPLICATE_INPUT_DIR` | no | Directory from which model inputs may send local files as `file://<path>`. Must be an absolute path. Unset: off. See [Local input files](#local-input-files). |
+| `REPLICATE_INPUT_DIR` | no | Directory from which model inputs may send local files as `file://<path>`. Must be an absolute path or start with `~/`. Unset: off. See [Local input files](#local-input-files). |
 | `REPLICATE_INPUT_MAX_MB` | no | Size limit per local input file, in MB. Default 25, at most 100. |
 | `REPLICATE_MAX_WAIT_SECONDS` | no | How long `run_replicate_model` waits for the output before it returns the prediction id for `get_prediction`. Default 50; `0` waits without a limit. |
 
@@ -480,10 +481,11 @@ Replicate deletes output files about an hour after a prediction. With `REPLICATE
 
 Off by default. With `REPLICATE_INPUT_DIR` set, `run_replicate_model`, `start_prediction`, `run_model` and `edit_image` accept `file://<path>` as an input value. The server uploads that file to Replicate through its Files API and sends the model the uploaded file's URL. Replicate keeps uploaded files for about 24 hours.
 
-- `REPLICATE_INPUT_DIR` must be an absolute path. `/`, the home directory and the directories above it are refused, because the setting lets a tool call send any file inside the directory to Replicate.
+- `REPLICATE_INPUT_DIR` must be an absolute path or start with `~/`. `/`, the home directory and the directories above it are refused, because the setting lets a tool call send any file inside the directory to Replicate.
 - The marker must be the whole value: `"image": "file:///data/in/photo.png"`. Write spaces as `%20`. A value that merely contains `file://` is sent as text.
 - Only regular files inside the directory are read. Paths that leave it, symlinks that point outside it and files with more than one hard link are refused.
 - A file larger than `REPLICATE_INPUT_MAX_MB` is refused. One call may send at most 16 files.
+- If an upload or the prediction request fails after some files were uploaded, those files stay on your Replicate account until Replicate removes them.
 - Without `REPLICATE_INPUT_DIR`, a `file://<path>` value is refused with an error instead of being sent to the model as text.
 
 ## Resources

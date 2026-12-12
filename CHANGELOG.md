@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`Fix:` hints on tool errors.** Replicate HTTP errors (401/403 token, 402 billing, 404 not found, 422 invalid input, 429 rate limit, 5xx) and `model_id` values outside the built-in model lists end with a line that says how to correct the call. A 5xx hint warns that a prediction may already have been created and billed.
-- **Cancellation.** A cancelled tool call aborts the pending Replicate request.
+- **Cancellation.** A cancelled tool call aborts the pending Replicate request. A request that creates a prediction is allowed to finish, so the id is not lost, and the prediction is then cancelled.
 - **Cache hints** for 2026-07-28 clients: the tool, prompt and resource-template lists may be cached for five minutes.
 - **`--version` and `--help`**, which work without a token; any other argument exits with code 2.
 - Optional prompt arguments now carry their descriptions.
@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `generate_image`, `generate_multiple_images`, `generate_image_variants` and `generate_svg` put a `URL` object instead of a string into structured output, which fails output validation with real Replicate file outputs; they also broke on models that return a single file.
+- With `REPLICATE_MODEL_ALLOWLIST` set, `run_replicate_model` accepted `allowed/model:<version of any other model>` and ran that other model. An explicit version must now belong to the named model.
 - `generate_image` with `num_outputs` above 1 returned and saved only the first image although every image is billed; it now returns and saves all of them.
 - An empty `REPLICATE_IMAGE_MODEL_ID` or `REPLICATE_SVG_MODEL_ID` was used as a model id and made the tools fail; empty or blank now counts as unset.
 - A prediction-creating request is no longer re-sent after a network error, which could create and bill a second prediction.

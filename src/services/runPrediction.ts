@@ -45,6 +45,8 @@ export async function createPrediction(
   input: Record<string, unknown>,
   { signal, wait }: { signal?: AbortSignal; wait?: number } = {}
 ): Promise<Prediction> {
+  // Cancelled before anything was sent: create nothing.
+  if (signal?.aborted) throw abortError();
   const prediction = await replicate.predictions.create({
     ...predictionTarget(ref),
     input,
@@ -76,11 +78,22 @@ export async function runPrediction(
     signal,
     preferWait,
     maxWaitMs = CONFIG.maxWaitMs,
-  }: { signal?: AbortSignal; preferWait: number; maxWaitMs?: number }
+    startedAt = Date.now(),
+  }: {
+    signal?: AbortSignal;
+    preferWait: number;
+    maxWaitMs?: number;
+    /** When the caller's work began; time already spent comes off the budget. */
+    startedAt?: number;
+  }
 ): Promise<RunOutcome> {
-  const startedAt = Date.now();
   // Prefer: wait counts towards the budget (Replicate caps it at 60 s).
-  const wait = Math.max(1, Math.min(preferWait, Math.floor(maxWaitMs / 1000)));
+  const left =
+    maxWaitMs > 0 ? Math.max(0, maxWaitMs - (Date.now() - startedAt)) : 0;
+  const wait =
+    maxWaitMs > 0
+      ? Math.max(1, Math.min(preferWait, Math.round(left / 1000)))
+      : preferWait;
   const created = await createPrediction(ref, input, { signal, wait });
 
   // Returns at once when the prediction already finished during Prefer: wait.

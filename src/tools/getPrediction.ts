@@ -36,6 +36,16 @@ function saveFinished(prediction: Prediction): Promise<SavedFile[]> {
       "get_prediction"
     );
     saves.set(prediction.id, saved);
+    // A failed save is not kept, so the next call tries again.
+    const attempt = saved;
+    void attempt.then(
+      (list) => {
+        if (list.some((s) => s.error) && saves.get(prediction.id) === attempt) {
+          saves.delete(prediction.id);
+        }
+      },
+      () => saves.delete(prediction.id)
+    );
   }
   return saved;
 }

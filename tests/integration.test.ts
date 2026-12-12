@@ -15,7 +15,7 @@ const replicateStub = {
   request: vi.fn(),
   fetch: vi.fn(),
   predictions: { get: vi.fn(), create: vi.fn(), list: vi.fn(), cancel: vi.fn() },
-  models: { get: vi.fn() },
+  models: { get: vi.fn(), versions: { get: vi.fn() } },
   paginate: vi.fn(async function* () {}),
 };
 const pollStub = vi.fn();
@@ -27,6 +27,7 @@ vi.mock("../src/services/replicate.js", () => ({
 const { createServer } = await import("../src/server/index.js");
 const { CONFIG } = await import("../src/config/index.js");
 const { clearModelRefCache } = await import("../src/utils/modelRef.js");
+const { createPrediction, runPrediction } = await import("../src/services/runPrediction.js");
 
 type Content = { type: string; text?: string };
 const texts = (result: { content?: unknown }) =>
@@ -204,5 +205,111 @@ describe("start_prediction", () => {
     expect(result.isError).toBe(true);
     expect(replicateStub.models.get).not.toHaveBeenCalled();
     expect(replicateStub.predictions.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("review fixes", () => {
+  const OTHER = "b".repeat(64);
+  const notFound = Object.assign(new Error("not found"), { response: { status: 404 } });
+
+  it("an explicit version must belong to the allowlisted model", async () => {
+    CONFIG.modelAllowlistConfigured = true;
+    CONFIG.modelAllowlist = ["someone/thing"];
+    replicateStub.models.versions.get.mockRejectedValue(notFound);
+
+    for (const name of ["run_replicate_model", "start_prediction"]) {
+      const result = await client.callTool({
+        name,
+        arguments: { model: `someone/thing:${OTHER}`, input: { prompt: "x" } },
+      });
+      expect(result.isError).toBe(true);
+      expect(texts(result).join("\n")).toContain("is not a version of 'someone/thing'");
+    }
+    expect(replicateStub.models.versions.get).toHaveBeenCalledWith(
+      "someone",
+      "thing",
+      OTHER,
+      expect.anything()
+    );
+    expect(replicateStub.predictions.create).not.toHaveBeenCalled();
+  });
+
+  it("a version that does belong runs, and an unverifiable one does not", async () => {
+    CONFIG.modelAllowlistConfigured = true;
+    CONFIG.modelAllowlist = ["someone/thing"];
+    replicateStub.models.versions.get.mockResolvedValueOnce({ id: VERSION });
+    replicateStub.predictions.create.mockResolvedValue(prediction({ output: "ok" }));
+
+    const ok = await run({ model: `someone/thing:${VERSION}`, input: { prompt: "x" } });
+    expect(ok.isError).toBeFalsy();
+    expect(replicateStub.predictions.create).toHaveBeenCalledTimes(1);
+
+    replicateStub.models.versions.get.mockRejectedValueOnce(new Error("network down"));
+    const failed = await run({ model: `someone/thing:${VERSION}`, input: { prompt: "x" } });
+    expect(failed.isError).toBe(true);
+    expect(replicateStub.predictions.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("without an allowlist an explicit version costs no extra request", async () => {
+    replicateStub.predictions.create.mockResolvedValue(prediction({ output: "ok" }));
+    await run({ model: `someone/thing:${VERSION}`, input: { prompt: "x" } });
+    expect(replicateStub.models.versions.get).not.toHaveBeenCalled();
+  });
+
+  it("creates nothing for a request that is already cancelled", async () => {
+    const aborted = AbortSignal.abort();
+    await expect(
+      createPrediction(`someone/thing:${VERSION}`, {}, { signal: aborted })
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(replicateStub.predictions.create).not.toHaveBeenCalled();
+    expect(replicateStub.predictions.cancel).not.toHaveBeenCalled();
+  });
+
+  it("time spent before the create comes off the wait budget", async () => {
+    replicateStub.predictions.create.mockResolvedValue(prediction({ status: "processing" }));
+    pollStub.mockResolvedValue({ prediction: prediction({ status: "processing" }), done: false });
+
+    await runPrediction(`someone/thing:${VERSION}`, {}, {
+      preferWait: 60,
+      maxWaitMs: 50_000,
+      startedAt: Date.now() - 40_000,
+    });
+
+    const wait = replicateStub.predictions.create.mock.calls[0][0].wait;
+    expect(wait).toBeGreaterThanOrEqual(9);
+    expect(wait).toBeLessThanOrEqual(10);
+    const { timeoutMs } = pollStub.mock.calls[0][1];
+    expect(timeoutMs).toBeLessThanOrEqual(10_000);
+  });
+
+  it("edit_image uploads nothing when an option is refused", async () => {
+    CONFIG.inputDir = dir;
+    await writeFile(join(dir, "in.png"), "png-bytes");
+    replicateStub.models.get.mockResolvedValue({
+      latest_version: {
+        openapi_schema: {
+          components: {
+            schemas: {
+              Input: {
+                properties: {
+                  prompt: { type: "string" },
+                  input_image: { type: "string", format: "uri" },
+                  safety_tolerance: { type: "integer", minimum: 0, maximum: 2 },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const result = await client.callTool({
+      name: "edit_image",
+      arguments: { prompt: "blue", image: "file://in.png", safety_tolerance: 6 },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(replicateStub.files.create).not.toHaveBeenCalled();
+    expect(replicateStub.run).not.toHaveBeenCalled();
   });
 });
