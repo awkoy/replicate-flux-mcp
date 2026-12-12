@@ -93,7 +93,8 @@ export const registerAllTools = (server: McpServer) => {
     "get_prediction",
     {
       title: "Get Prediction",
-      description: "Get details of a specific prediction by ID",
+      description:
+        "Get a prediction by ID: the raw prediction JSON, then its status, output URLs (one per line) or error, and timing in plain words. Use it to follow up on start_prediction, or on a run_replicate_model / create_prediction call that returned an id. With REPLICATE_OUTPUT_DIR set, a finished prediction's files are saved there once.",
       inputSchema: getPredictionSchema,
       annotations: externalReadAnnotations,
     },
@@ -141,7 +142,8 @@ export const registerAllTools = (server: McpServer) => {
     {
       title: "Run any Replicate model",
       description:
-        "Run any model hosted on Replicate by its 'owner/name[:version]' reference. Without a version, official models run as-is and other models run on their latest version (named in the result). Call get_model_schema first if you don't know the input shape.",
+        "Run any model hosted on Replicate by its 'owner/name[:version]' reference. Without a version, official models run as-is and other models run on their latest version (named in the result). Call get_model_schema first if you don't know the input shape. " +
+        "If the model has not finished within the server's wait limit (REPLICATE_MAX_WAIT_SECONDS, default 50 s), it returns the prediction id instead of the output and the prediction keeps running: call get_prediction with that id. For runs you expect to be long (video, music), use start_prediction.",
       inputSchema: runReplicateModelSchema,
       annotations: externalWriteAnnotations,
     },
@@ -204,6 +206,18 @@ const registerNewTools = (server: McpServer) => {
     },
     registerEditImageTool
   );
+  server.registerTool(
+    "start_prediction",
+    {
+      title: "Start Prediction",
+      description:
+        "Start any Replicate model ('owner/name[:version]') and return its prediction id at once, without waiting for the output. Use it for long runs (video, music, large models, cold starts) that would outlast the tool call; then call get_prediction with the id until it has finished.",
+      inputSchema: startPredictionSchema,
+      outputSchema: startPredictionOutputSchema,
+      annotations: externalWriteAnnotations,
+    },
+    registerStartPredictionTool
+  );
 };
 
 import {
@@ -213,7 +227,10 @@ import {
   editImageSchema,
   searchModelsOutputSchema,
   searchModelsSchema,
+  startPredictionOutputSchema,
+  startPredictionSchema,
 } from "../types/newTools.js";
 import { registerSearchModelsTool } from "./searchModels.js";
 import { registerCancelPredictionTool } from "./cancelPrediction.js";
 import { registerEditImageTool } from "./editImage.js";
+import { registerStartPredictionTool } from "./startPrediction.js";

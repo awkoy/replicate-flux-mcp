@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import { inputDirProblem } from "../utils/inputDir.js";
+import { resolveMaxWaitMs } from "./maxWait.js";
 
 // The version comes from package.json, so the MCP handshake and --version
 // always report the published version instead of a hand-kept constant.
@@ -81,4 +82,5 @@ export const CONFIG = {
   inputDir: inputDir.dir,
   inputDirError: inputDir.error,
   inputMaxBytes: resolveInputMaxBytes(process.env.REPLICATE_INPUT_MAX_MB),
+  maxWaitMs: resolveMaxWaitMs(process.env.REPLICATE_MAX_WAIT_SECONDS),
 };

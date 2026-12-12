@@ -41,6 +41,24 @@ vi.mock("../src/services/replicate.js", () => ({
   pollForCompletion: vi.fn(async () => null),
 }));
 
+// run_replicate_model now creates and polls the prediction itself
+// (src/services/runPrediction.ts, covered by longRuns / runPredictionLive /
+// integration tests). Here that step is replaced by the `run` stub, so these
+// tests keep checking what reaches it: the model reference and the input.
+vi.mock("../src/services/runPrediction.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/services/runPrediction.js")>()),
+  runPrediction: async (
+    ref: string,
+    input: unknown,
+    { signal }: { signal?: AbortSignal } = {}
+  ) => ({
+    prediction: { id: "p-test", status: "succeeded" },
+    done: true,
+    output: await replicateStub.run(ref, { input, signal }),
+    waitedSeconds: 0,
+  }),
+}));
+
 const { createServer } = await import("../src/server/index.js");
 const { CONFIG, resolveInputMaxBytes, resolveInputDir } = await import("../src/config/index.js");
 const { loadLocalFiles, prepareInput, LocalFileError, MAX_FILES_PER_CALL } = await import(

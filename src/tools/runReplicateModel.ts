@@ -1,12 +1,15 @@
-import { replicate } from "../services/replicate.js";
+import {
+  runPrediction,
+  unfinishedRunResult,
+} from "../services/runPrediction.js";
 import { handleError } from "../utils/error.js";
 import type {
   CallToolResult,
   ServerContext,
 } from "@modelcontextprotocol/server";
-import { CONFIG } from "../config/index.js";
 import { RunReplicateModelParams } from "../types/index.js";
 import { saveOutputs, savedContent } from "../utils/saveOutput.js";
+import { modelAllowlistError } from "../utils/modelAllowlist.js";
 import { resolveModelRef } from "../utils/modelRef.js";
 import { outputToContent } from "../utils/outputContent.js";
 import { prepareInput } from "../utils/localFiles.js";
@@ -16,37 +19,26 @@ export const registerRunReplicateModelTool = async (
   ctx: ServerContext
 ): Promise<CallToolResult> => {
   try {
-    const [ownerName] = args.model.split(":");
-    if (
-      CONFIG.modelAllowlistConfigured &&
-      !CONFIG.modelAllowlist.includes(ownerName)
-    ) {
-      const allowed =
-        CONFIG.modelAllowlist.length > 0
-          ? CONFIG.modelAllowlist.join(", ")
-          : "(none — REPLICATE_MODEL_ALLOWLIST is set but empty)";
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: `Model '${ownerName}' is not in REPLICATE_MODEL_ALLOWLIST. Allowed: ${allowed}`,
-          },
-        ],
-      };
-    }
+    const refused = modelAllowlistError(args.model);
+    if (refused) return refused;
 
     const resolved = await resolveModelRef(args.model, ctx.mcpReq.signal);
     if ("error" in resolved) return resolved.error;
 
-    const output = await replicate.run(resolved.ref, {
+    // Waits at most REPLICATE_MAX_WAIT_SECONDS, then hands back the id.
+    const input = await prepareInput(args.input, ctx.mcpReq.signal);
+    const run = await runPrediction(resolved.ref, input, {
       signal: ctx.mcpReq.signal,
-      input: await prepareInput(args.input, ctx.mcpReq.signal),
-      wait: { mode: "block", timeout: args.prefer_wait },
+      preferWait: args.prefer_wait,
     });
+    const unfinished = unfinishedRunResult(run);
+    if (unfinished) return unfinished;
+    const output = run.output;
 
     const saved = await saveOutputs(output, "run_replicate_model");
-    const content = await outputToContent(output, args.return_as);
+    const content = await outputToContent(output, args.return_as, {
+      concatenate: resolved.concatenate,
+    });
 
     content.push(...savedContent(saved));
 

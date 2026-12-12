@@ -138,7 +138,7 @@ describe("tool calls (Replicate mocked)", () => {
   });
 
   it("a Replicate 422 comes back as a tool error with a fix hint", async () => {
-    replicateStub.run.mockRejectedValueOnce(
+    replicateStub.predictions.create.mockRejectedValueOnce(
       Object.assign(new Error("Request failed with status 422 Unprocessable Entity"), {
         name: "ApiError",
         response: { status: 422 },
@@ -177,8 +177,9 @@ describe("create_prediction (Replicate mocked)", () => {
     expect(text).toContain('"processing"');
     expect(text).toContain("get_prediction");
     expect(text).not.toContain("Processing timed out");
-    // The client's abort signal reaches both the create call and the poller.
-    expect(replicateStub.predictions.create.mock.calls[0][0].signal).toBeInstanceOf(AbortSignal);
+    // The create request is not aborted mid-flight (that would lose the id);
+    // the client's abort signal goes to the poller, which cancels.
+    expect(replicateStub.predictions.create.mock.calls[0][0]).not.toHaveProperty("signal");
     expect(pollStub.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 

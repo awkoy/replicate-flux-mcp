@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { runReplicateModelSchema } from "./index.js";
 
 // search_models -------------------------------------------------------------
 
@@ -146,3 +147,23 @@ const editImageOutputShape = {
     .describe("Options that were not sent because the model does not accept them"),
 };
 export const editImageOutputSchema = z.object(editImageOutputShape);
+
+// start_prediction ----------------------------------------------------------
+
+const startPredictionShape = {
+  // Same model reference and input rules as run_replicate_model.
+  model: runReplicateModelSchema.shape.model,
+  input: runReplicateModelSchema.shape.input,
+};
+export const startPredictionSchema = z.object(startPredictionShape);
+export type StartPredictionParams = z.infer<typeof startPredictionSchema>;
+
+const startPredictionOutputShape = {
+  id: z.string().describe("Prediction ID; pass it to get_prediction"),
+  status: z
+    .string()
+    .describe("Status right after creation, usually 'starting'"),
+  model: z.string().optional(),
+  created_at: z.string().optional(),
+};
+export const startPredictionOutputSchema = z.object(startPredictionOutputShape);

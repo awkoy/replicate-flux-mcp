@@ -32,6 +32,9 @@ export function createServer(): McpServer {
         "Replicate model (call get_model_schema first to learn its inputs). " +
         "Use search_models to find a model, edit_image to change an existing " +
         "image, cancel_prediction to stop a running prediction. " +
+        "For long runs (video, music, cold starts) use start_prediction, then " +
+        "get_prediction with its id; run_replicate_model also hands back the " +
+        "id instead of the output if the model is not done in time. " +
         "Errors end with a `Fix:` line that says how to correct the call. " +
         "Every generation is billed to the user's Replicate account: do not " +
         "repeat a call just to retry, check prediction_list first. " +

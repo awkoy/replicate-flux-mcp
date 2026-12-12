@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { Model } from "replicate";
 import { replicate } from "../services/replicate.js";
+import { concatenateFromSchema } from "./outputContent.js";
 
 /**
  * Resolves a run_replicate_model reference to what replicate.run() needs.
@@ -18,9 +19,19 @@ export type ResolvedModelRef = {
   ref: `${string}/${string}` | `${string}/${string}:${string}`;
   /** Version id this server filled in, when the caller gave none. */
   autoVersion?: string;
+  /**
+   * Whether the model's output schema says its array output is streamed text
+   * to be joined (language models). Undefined when no lookup was made (an
+   * explicit version) or the schema does not say.
+   */
+  concatenate?: boolean;
 };
 
-type Lookup = { isOfficial: boolean | undefined; latestVersion: string | undefined };
+type Lookup = {
+  isOfficial: boolean | undefined;
+  latestVersion: string | undefined;
+  concatenate: boolean | undefined;
+};
 
 /** How long a successful lookup is reused before Replicate is asked again. */
 export const MODEL_REF_TTL_MS = 10 * 60 * 1000;
@@ -58,6 +69,7 @@ function startLookup(key: string, owner: string, name: string): Entry {
       .then((model: Partial<Model> | undefined) => ({
         isOfficial: typeof model?.is_official === "boolean" ? model.is_official : undefined,
         latestVersion: model?.latest_version?.id || undefined,
+        concatenate: concatenateFromSchema(model?.latest_version?.openapi_schema),
       })),
   };
   entry.promise.then(
@@ -145,19 +157,19 @@ export async function resolveModelRef(
     };
   }
 
-  const { isOfficial, latestVersion } = await lookupModel(owner, name, signal);
+  const { isOfficial, latestVersion, concatenate } = await lookupModel(owner, name, signal);
 
   // Official models run by name; that is also the only route for official
   // models that publish no versions.
-  if (isOfficial === true) return { ref: `${owner}/${name}` };
+  if (isOfficial === true) return { ref: `${owner}/${name}`, concatenate };
 
   if (latestVersion) {
-    return { ref: `${owner}/${name}:${latestVersion}`, autoVersion: latestVersion };
+    return { ref: `${owner}/${name}:${latestVersion}`, autoVersion: latestVersion, concatenate };
   }
 
   // The API did not say whether the model is official and there is no version
   // to pin: running by name is the only option left.
-  if (isOfficial === undefined) return { ref: `${owner}/${name}` };
+  if (isOfficial === undefined) return { ref: `${owner}/${name}`, concatenate };
 
   return {
     error: toolError(
