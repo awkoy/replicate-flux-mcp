@@ -34,46 +34,6 @@
 
 ## 快速开始
 
-<!-- BEGIN pre-release notice: delete this whole block once a release newer than 0.4.0 is on npm -->
-> [!WARNING]
-> **npm 包落后于本文档。** `npx -y replicate-flux-mcp` 安装的是 npm 上的最新版本 0.4.0。在 0.4.0 中，`generate_image`、`generate_multiple_images`、`generate_image_variants` 和 `generate_svg` 调用真实的 Replicate API 时会失败，报错 `Output validation error … Expected string, received object at url`。0.4.0 也没有 `model_id` 参数和模型选择，没有 `run_model`、`edit_image`、`search_models`、`cancel_prediction`，没有 `--help` / `--version`，且只读取 `REPLICATE_API_TOKEN` 和 `REPLICATE_MODEL_ALLOWLIST`。修复以及下文的全部功能都在 `main` 分支上（[CHANGELOG](CHANGELOG.md) 中的 *Unreleased*）。在新版本发布之前，请用以下两种方式之一代替 `npx` 运行服务器，其余步骤不变。
->
-> **从源码运行**（Node.js 22+）：
->
-> ```bash
-> git clone https://github.com/awkoy/replicate-flux-mcp.git
-> cd replicate-flux-mcp
-> npm ci
-> npm run build
-> ```
->
-> ```json
-> {
->   "mcpServers": {
->     "replicate-flux-mcp": {
->       "command": "node",
->       "args": ["/absolute/path/to/replicate-flux-mcp/build/index.js"],
->       "env": { "REPLICATE_API_TOKEN": "r8_your_token" }
->     }
->   }
-> }
-> ```
->
-> **使用 Docker**（先在克隆的仓库中执行 `docker build -t replicate-flux-mcp .`）：
->
-> ```json
-> {
->   "mcpServers": {
->     "replicate-flux-mcp": {
->       "command": "docker",
->       "args": ["run", "--rm", "-i", "-e", "REPLICATE_API_TOKEN", "replicate-flux-mcp"],
->       "env": { "REPLICATE_API_TOKEN": "r8_your_token" }
->     }
->   }
-> }
-> ```
-<!-- END pre-release notice -->
-
 1. **安装 Node.js 22 或更高版本**（`node --version`）。
 2. **获取 Replicate API token**：[replicate.com/account/api-tokens](https://replicate.com/account/api-tokens)。每次生成都会向该账户计费，因此账户需要有余额或绑定支付方式（[billing](https://replicate.com/account/billing)）。
 3. **把服务器添加到 MCP 客户端。** 以 Claude Desktop 为例，打开 *Settings → Developer → Edit Config*（文件为 `claude_desktop_config.json`，macOS 位于 `~/Library/Application Support/Claude/`，Windows 位于 `%APPDATA%\Claude\`），加入：
@@ -552,8 +512,7 @@ npx @modelcontextprotocol/inspector -e REPLICATE_API_TOKEN=r8_your_token node bu
 原因已知时，工具错误末尾会有一行 `Fix:`，既给模型看，也给你看。服务器自身的消息输出到 stderr，大多数客户端会显示在 MCP 日志中。
 
 - **服务器无法启动**：客户端 `env` 中缺少 `REPLICATE_API_TOKEN`（日志会提示），或客户端使用的 Node.js 低于 22。图形界面客户端使用的 Node 可能与终端中的不同。
-<!-- pre-release notice: delete this item together with the block under 快速开始 -->
-- **出现 `Output validation error … Expected string, received object at url`，或缺少本文档中的某个工具或选项**：`npx` 运行的是 npm 上的 0.4.0 版本，见[快速开始](#快速开始)下的说明。
+- **出现 `Output validation error … Expected string, received object at url`，或缺少本文档中的某个工具或选项**：客户端运行的是早于 0.5.0 的版本（0.4.0 存在此问题）。请使用 `npx -y replicate-flux-mcp@latest` 并重启客户端。
 - **401 或 403**：token 错误或已撤销。新建一个并重启客户端。
 - **402 Payment Required**：Replicate 账户没有余额或支付方式，请在 [replicate.com/account/billing](https://replicate.com/account/billing) 添加。
 - **`model_id ... is not allowed`**：该模型不在对应工具的[内置列表](#模型)中。其他模型请用 `run_replicate_model`。

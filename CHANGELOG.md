@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
+The first release since 0.4.0 on npm. In 0.4.0 the four `generate_*` tools fail against the real Replicate API with an output validation error; this release fixes that.
+
 ### Changed
 
 - **MCP SDK v2.** The server runs on `@modelcontextprotocol/server` 2.5 instead of `@modelcontextprotocol/sdk` 1.x, and serves both 2025-era clients and the 2026-07-28 protocol revision over stdio. Tool names, parameters, defaults and output schemas are unchanged; a test checks them against the v0.4.1 baseline. JSON Schemas are now emitted as draft 2020-12. See [UPGRADE.md](UPGRADE.md).
